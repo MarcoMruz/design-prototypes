@@ -5,15 +5,58 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Meal prep · Design prototypes</title>
   <link rel="stylesheet" href="../gallery.css">
+  <link rel="stylesheet" href="flows.css">
+  <script defer src="flows.js"></script>
 </head>
 <body>
   <main>
     <header><a href="../">← All prototypes</a><a href="https://github.com/MarcoMruz/design-prototypes/commits/main/meal-prep/">History ↗</a></header>
-    <h1>Meal prep</h1>
-    <a class="project" href="ios-dark.html">iOS · Dark →</a>
-    <a class="project" href="ios-light.html">iOS · Light →</a>
-    <a class="project" href="android-dark.html">Android · Dark →</a>
-    <a class="project" href="android-light.html">Android · Light →</a>
+    <div class="cover">
+      <img src="assets/chicken-rice.webp" width="480" height="480" alt="">
+      <h1>Meal prep</h1>
+    </div>
+    <div class="options">
+      <label>Preview
+        <select id="theme">
+          <option value="ios-dark">iOS · Dark</option>
+          <option value="ios-light">iOS · Light</option>
+          <option value="android-dark">Android · Dark</option>
+          <option value="android-light">Android · Light</option>
+        </select>
+      </label>
+      <label>Menu
+        <select id="days">
+          <option value="1">1 day</option>
+          <option value="3" selected>3 days</option>
+          <option value="7">Whole week</option>
+        </select>
+      </label>
+    </div>
+    <a class="launch" data-flow="today" href="ios-dark.html?flow=today">Open prototype <span aria-hidden="true">→</span></a>
+    <small>Each shortcut starts a fresh demo. Use Back to return here.</small>
+    <section>
+      <h2>Prep the whole menu</h2>
+      <a data-flow="totals">Ingredient totals</a>
+      <a data-flow="prep">Start guided prep</a>
+      <a data-flow="cook">Cook with a timer</a>
+      <a data-flow="pack">Pack portions</a>
+      <a data-flow="storage">Fridge &amp; freezer</a>
+    </section>
+    <section>
+      <h2>Plan meals</h2>
+      <a data-flow="plan">Weekly plan</a>
+      <a data-flow="menu">Edit prep days</a>
+      <a data-flow="swap">Swap a meal</a>
+      <a data-flow="repeat">Repeat meals</a>
+      <a data-flow="recipe">Recipe details</a>
+      <a data-flow="library">Browse recipes</a>
+    </section>
+    <section>
+      <h2>Shop</h2>
+      <a data-flow="shopping">Shopping list</a>
+      <a data-flow="pantry">Already at home</a>
+    </section>
+    <small>Sample recipes, quantities and timings.</small>
   </main>
 </body>
 </html>

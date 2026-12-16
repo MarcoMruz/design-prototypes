@@ -449,9 +449,22 @@
       <div class="strip">${groups.slice(0,3).map(([m])=>`<img alt="${m.name}" src="${m.photo}">`).join('')}</div>
       <h3>Gather your ingredients</h3><p>Totals for ${groups.length} ${groups.length===1?'dish':'dishes'}. Prep, cook and pack each batch before moving on.</p>
       ${quantityRows(ingredients)}<p>Sample quantities and times. Use packet directions and check doneness as you cook.</p>`, 'Start prep',()=>{
-      active={...data,index:0,steps:buildSteps(groups),timers:{}};
-      resume();
+      startGuide(data);
     });
+  }
+  function startGuide(data,flow='prep'){
+    const steps=buildSteps(batches(data.pending));
+    const targets={
+      prep:0,
+      cook:steps.findIndex(step=>step.timer),
+      pack:steps.findIndex(step=>step.phase==='Pack' && step.group[0].kind==='rice'),
+      storage:steps.length
+    };
+    const index=Math.max(0,targets[flow]);
+    active={...data,index,steps,timers:{}};
+    // A deep link should resume with the same packed meals as a full walkthrough.
+    steps.slice(0,index).filter(step=>step.phase==='Pack').forEach(step=>finishBatch(step.group));
+    resume();
   }
   function locationFor(item,start){
     if(item.kind==='fruit') return 'Freezer · fruit';
@@ -550,5 +563,37 @@
   };
   el('open-prep').onclick=showTotals;
   Array.from(ranges.children).forEach(button=>button.onclick=()=>preview(Number(button.value)));
-  switchTab('Plan');
+  function openFlow(){
+    const params=new URLSearchParams(location.search);
+    const flow=params.get('flow');
+    const count=Number(params.get('days'));
+    if([1,3,7].includes(count)) length=count;
+    if(flow==='repeat' && length===1) length=3;
+
+    const today=['today','library','recipe'];
+    const shopping=['shopping','pantry'];
+    if(today.includes(flow)) switchTab('Today');
+    else if(shopping.includes(flow)) switchTab('Shopping');
+    else switchTab('Plan');
+
+    switch(flow){
+      case 'recipe': return showRecipe(meals(0)[1]);
+      case 'library': return library();
+      case 'menu': return openMenu();
+      case 'swap': return swap(meals(0)[1]);
+      case 'repeat':
+        openMenu();
+        return el('repeat').click();
+      case 'pantry':{
+        const {pending}=session(length);
+        return breakdown('Chicken breast',totals(pending)['Chicken breast'],pending);
+      }
+      case 'totals': return showTotals();
+      case 'prep':
+      case 'cook':
+      case 'pack':
+      case 'storage': return startGuide(session(length),flow);
+    }
+  }
+  openFlow();
 })();

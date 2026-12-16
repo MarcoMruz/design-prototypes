@@ -6,7 +6,7 @@
   <title>Meal prep · Design prototypes</title>
   <link rel="stylesheet" href="../gallery.css">
   <link rel="stylesheet" href="flows.css">
-  <script defer src="flows.js"></script>
+  <script defer src="flows.js?v=2"></script>
 </head>
 <body>
   <main>
@@ -17,7 +17,7 @@
     </div>
     <div class="options">
       <label>Preview
-        <select id="theme">
+        <select id="theme" disabled>
           <option value="ios-dark">iOS · Dark</option>
           <option value="ios-light">iOS · Light</option>
           <option value="android-dark">Android · Dark</option>
@@ -25,7 +25,7 @@
         </select>
       </label>
       <label>Menu
-        <select id="days">
+        <select id="days" disabled>
           <option value="1">1 day</option>
           <option value="3" selected>3 days</option>
           <option value="7">Whole week</option>

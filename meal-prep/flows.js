@@ -25,3 +25,5 @@ restore(theme, params.get('theme'));
 restore(days, params.get('days'));
 theme.onchange = days.onchange = rememberSelection;
 updateLinks();
+theme.disabled = days.disabled = false;
+window.addEventListener('pageshow', updateLinks);

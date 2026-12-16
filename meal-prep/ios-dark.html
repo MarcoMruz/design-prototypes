@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Meal prep · Dark</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="ios-dark.css"><link rel="stylesheet" href="fonts.css"></head>
+<body class="bg-background text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary min-h-screen flex flex-col">
+<!-- Top Header -->
+<header class="sticky top-0 z-30 bg-background/95 backdrop-blur-sm px-4 pt-3 pb-2">
+<div class="max-w-xl mx-auto flex items-center justify-between min-h-[48px]">
+<h1 class="font-headline text-2xl font-semibold tracking-tight text-on-surface">Your week</h1>
+<button class="min-h-[48px] px-2 -mr-2 flex items-center text-sm font-label text-on-surface-variant hover:text-primary active:opacity-75 transition-opacity" onclick="openSheet('plans-sheet')" type="button">
+        Plans changed?
+      </button>
+</div>
+<!-- Chronological Compact Mon–Sun Day Selector -->
+<nav aria-label="Days of the week" class="max-w-xl mx-auto mt-2">
+<div class="grid grid-cols-7 gap-1 text-center" id="day-selector">
+<button aria-current="date" class="day-btn min-h-[48px] flex flex-col items-center justify-center relative pb-1.5 text-primary font-semibold transition-opacity active:opacity-75" data-day="Mon 14" type="button">
+<span class="text-xs font-label text-on-surface-variant">Mon</span>
+<span class="text-sm font-label mt-0.5 tabular-nums">14</span>
+<span class="day-indicator absolute bottom-0 w-5 h-0.5 bg-primary rounded-full"></span>
+</button>
+<button class="day-btn min-h-[48px] flex flex-col items-center justify-center relative pb-1.5 text-on-surface-variant hover:text-primary transition-opacity active:opacity-75" data-day="Tue 15" type="button">
+<span class="text-xs font-label">Tue</span>
+<span class="text-sm font-label mt-0.5 tabular-nums">15</span>
+<span class="day-indicator hidden absolute bottom-0 w-5 h-0.5 bg-primary rounded-full"></span>
+</button>
+<button class="day-btn min-h-[48px] flex flex-col items-center justify-center relative pb-1.5 text-on-surface-variant hover:text-primary transition-opacity active:opacity-75" data-day="Wed 16" type="button">
+<span class="text-xs font-label">Wed</span>
+<span class="text-sm font-label mt-0.5 tabular-nums">16</span>
+<span class="day-indicator hidden absolute bottom-0 w-5 h-0.5 bg-primary rounded-full"></span>
+</button>
+<button class="day-btn min-h-[48px] flex flex-col items-center justify-center relative pb-1.5 text-on-surface-variant hover:text-primary transition-opacity active:opacity-75" data-day="Thu 17" type="button">
+<span class="text-xs font-label">Thu</span>
+<span class="text-sm font-label mt-0.5 tabular-nums">17</span>
+<span class="day-indicator hidden absolute bottom-0 w-5 h-0.5 bg-primary rounded-full"></span>
+</button>
+<button class="day-btn min-h-[48px] flex flex-col items-center justify-center relative pb-1.5 text-on-surface-variant hover:text-primary transition-opacity active:opacity-75" data-day="Fri 18" type="button">
+<span class="text-xs font-label">Fri</span>
+<span class="text-sm font-label mt-0.5 tabular-nums">18</span>
+<span class="day-indicator hidden absolute bottom-0 w-5 h-0.5 bg-primary rounded-full"></span>
+</button>
+<button class="day-btn min-h-[48px] flex flex-col items-center justify-center relative pb-1.5 text-on-surface-variant hover:text-primary transition-opacity active:opacity-75" data-day="Sat 19" type="button">
+<span class="text-xs font-label">Sat</span>
+<span class="text-sm font-label mt-0.5 tabular-nums">19</span>
+<span class="day-indicator hidden absolute bottom-0 w-5 h-0.5 bg-primary rounded-full"></span>
+</button>
+<button class="day-btn min-h-[48px] flex flex-col items-center justify-center relative pb-1.5 text-on-surface-variant hover:text-primary transition-opacity active:opacity-75" data-day="Sun 20" type="button">
+<span class="text-xs font-label">Sun</span>
+<span class="text-sm font-label mt-0.5 tabular-nums">20</span>
+<span class="day-indicator hidden absolute bottom-0 w-5 h-0.5 bg-primary rounded-full"></span>
+</button>
+</div>
+</nav>
+<div class="max-w-xl mx-auto border-b border-outline-variant/60 mt-1"></div>
+</header>
+<!-- Main Content -->
+<main class="flex-1 w-full max-w-xl mx-auto px-4 pb-28">
+<!-- Cooking Frequency & Next Prep Rows -->
+<section aria-label="Prep schedule" class="divide-y divide-outline-variant/60 border-b border-outline-variant/60">
+<div class="min-h-[48px] py-3 flex items-center justify-between gap-4">
+<p class="text-sm font-body text-on-surface">
+<span class="text-on-surface-variant">Cooking frequency</span>
+<span class="mx-1.5 text-on-surface-variant">·</span>
+<span class="font-medium text-on-surface" id="usual">Every 3 days</span>
+</p>
+<button class="min-h-[48px] px-2 -mr-2 flex items-center text-sm font-label text-on-surface-variant hover:text-primary active:opacity-75 transition-opacity" onclick="openSheet('frequency-sheet')" type="button" id="frequency">
+          Change
+        </button>
+</div>
+<div id="prep-row"><p><strong>Prep session</strong><span id="prep-summary"></span></p><button class="prep-btn" id="open-prep">Prep meals</button></div>
+</section>
+<!-- Chronological Meal Rows -->
+<section aria-label="Meals for selected day" class="divide-y divide-outline-variant/60">
+<!-- Breakfast -->
+<article class="py-4 flex items-center gap-4">
+<a class="flex-1 flex items-center gap-4 min-w-0 group focus:outline-none" href="#">
+<img alt="Overnight protein oats in a ceramic bowl" class="w-16 h-16 rounded-xl object-cover shrink-0 bg-surface-container" src="assets/oats.webp">
+<div class="min-w-0 flex-1">
+<p class="text-xs font-label text-on-surface-variant">Breakfast</p>
+<h2 class="text-base font-headline font-semibold text-on-surface truncate mt-0.5 group-hover:text-primary transition-colors">Overnight protein oats</h2>
+<p class="text-sm font-body text-on-surface-variant mt-0.5">Prepared · Eat</p>
+</div>
+</a>
+<button aria-label="Options for Overnight protein oats" class="min-w-[48px] min-h-[48px] -mr-2 flex items-center justify-center text-on-surface-variant hover:text-primary active:opacity-75 transition-opacity shrink-0" onclick="openMealMenu('Overnight protein oats')" type="button">
+<span class="material-symbols-outlined text-xl">more_horiz</span>
+</button>
+</article>
+<!-- Lunch -->
+<article class="py-4 flex items-center gap-4">
+<a class="flex-1 flex items-center gap-4 min-w-0 group focus:outline-none" href="#">
+<img alt="Chicken rice bowl" class="w-16 h-16 rounded-xl object-cover shrink-0 bg-surface-container" data-alt="Overhead editorial food photography of a seared chicken rice bowl with steamed jasmine rice, charred scallions, and sesame in a dark matte stoneware bowl, set on a near-black #0C0C0B table surface with warm directional window light, natural imperfections, calm minimalist night-table aesthetic, no text." src="assets/chicken-rice.webp">
+<div class="min-w-0 flex-1">
+<p class="text-xs font-label text-on-surface-variant">Lunch</p>
+<h2 class="text-base font-headline font-semibold text-on-surface truncate mt-0.5 group-hover:text-primary transition-colors">Chicken rice bowl</h2>
+<p class="text-sm font-body text-primary font-medium mt-0.5">Next · Cook · 25 min</p>
+</div>
+</a>
+<button aria-label="Options for Chicken rice bowl" class="min-w-[48px] min-h-[48px] -mr-2 flex items-center justify-center text-on-surface-variant hover:text-primary active:opacity-75 transition-opacity shrink-0" onclick="openMealMenu('Chicken rice bowl')" type="button">
+<span class="material-symbols-outlined text-xl">more_horiz</span>
+</button>
+</article>
+<!-- Dinner -->
+<article class="py-4 flex items-center gap-4">
+<a class="flex-1 flex items-center gap-4 min-w-0 group focus:outline-none" href="#">
+<img alt="Beef and broccoli stir-fry in a dark ceramic bowl" class="w-16 h-16 rounded-xl object-cover shrink-0 bg-surface-container" src="assets/beef-broccoli.webp">
+<div class="min-w-0 flex-1">
+<p class="text-xs font-label text-on-surface-variant">Dinner</p>
+<h2 class="text-base font-headline font-semibold text-on-surface truncate mt-0.5 group-hover:text-primary transition-colors">Beef and broccoli stir-fry</h2>
+<p class="text-sm font-body text-on-surface-variant mt-0.5">Cook · 30 min</p>
+</div>
+</a>
+<button aria-label="Options for Beef and broccoli stir-fry" class="min-w-[48px] min-h-[48px] -mr-2 flex items-center justify-center text-on-surface-variant hover:text-primary active:opacity-75 transition-opacity shrink-0" onclick="openMealMenu('Beef and broccoli stir-fry')" type="button">
+<span class="material-symbols-outlined text-xl">more_horiz</span>
+</button>
+</article>
+<!-- Snack -->
+<article class="py-4 flex items-center gap-4">
+<a class="flex-1 flex items-center gap-4 min-w-0 group focus:outline-none" href="#">
+<img alt="Peanut butter banana toast on a small ceramic plate" class="w-16 h-16 rounded-xl object-cover shrink-0 bg-surface-container" src="assets/toast.webp">
+<div class="min-w-0 flex-1">
+<p class="text-xs font-label text-on-surface-variant">Snack</p>
+<h2 class="text-base font-headline font-semibold text-on-surface truncate mt-0.5 group-hover:text-primary transition-colors">Peanut butter banana toast</h2>
+<p class="text-sm font-body text-on-surface-variant mt-0.5">Eat · 5 min</p>
+</div>
+</a>
+<button aria-label="Options for Peanut butter banana toast" class="min-w-[48px] min-h-[48px] -mr-2 flex items-center justify-center text-on-surface-variant hover:text-primary active:opacity-75 transition-opacity shrink-0" onclick="openMealMenu('Peanut butter banana toast')" type="button">
+<span class="material-symbols-outlined text-xl">more_horiz</span>
+</button>
+</article>
+</section>
+</main>
+<!-- Bottom Navigation Bar (3 Root Tabs: Today, Plan [Active], Shopping) -->
+<nav aria-label="Primary" class="bg-background dark:bg-background fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 py-2">
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant pb-1 hover:text-primary dark:hover:text-primary active:opacity-75 transition-opacity duration-150 min-w-[48px] min-h-[48px]" href="#">
+<span class="material-symbols-outlined text-2xl">today</span>
+<span class="font-label text-xs font-medium mt-0.5">Today</span>
+</a>
+<a aria-current="page" class="flex flex-col items-center justify-center text-primary dark:text-primary border-b-2 border-primary dark:border-primary pb-1 font-medium hover:text-primary dark:hover:text-primary active:opacity-75 transition-opacity duration-150 min-w-[48px] min-h-[48px]" href="#">
+<span class="material-symbols-outlined text-2xl" style="font-variation-settings: 'FILL' 1;">calendar_month</span>
+<span class="font-label text-xs font-medium mt-0.5">Plan</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant pb-1 hover:text-primary dark:hover:text-primary active:opacity-75 transition-opacity duration-150 min-w-[48px] min-h-[48px]" href="#">
+<span class="material-symbols-outlined text-2xl">shopping_bag</span>
+<span class="font-label text-xs font-medium mt-0.5">Shopping</span>
+</a>
+</nav>
+<!-- Minimal Bottom Sheet Backdrop & Container -->
+<div class="fixed inset-0 z-50 bg-black/70 hidden opacity-0 transition-opacity duration-200" id="sheet-backdrop" onclick="closeSheet()"></div>
+<div aria-modal="true" class="fixed inset-x-0 bottom-0 z-50 bg-surface-container rounded-t-[24px] px-4 pt-3 pb-8 hidden translate-y-full transition-transform duration-200 max-w-xl mx-auto" id="bottom-sheet" role="dialog">
+<div class="w-10 h-1 bg-outline-variant rounded-full mx-auto mb-4"></div>
+<div class="flex items-center justify-between min-h-[48px]">
+<h3 class="font-headline text-lg font-semibold text-on-surface" id="sheet-title"></h3>
+<button aria-label="Close" class="min-w-[48px] min-h-[48px] -mr-2 flex items-center justify-center text-on-surface-variant hover:text-primary" onclick="closeSheet()" type="button">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<div class="mt-2 divide-y divide-outline-variant/60" id="sheet-body"></div>
+</div>
+<script src="plan.js"></script>
+<link rel="stylesheet" href="app.css">
+<main id="today" class="tab" hidden></main>
+<main id="shopping" class="tab" hidden></main>
+<dialog id="prep" aria-labelledby="prep-heading">
+  <header><h2 id="prep-heading">Prep meals</h2><button aria-label="Close" id="dismiss">×</button></header>
+  <section>
+    <div id="ranges" role="group" aria-label="Prep for this session">
+      <button value="1">1 day</button><button value="3">3 days</button><button value="7">Whole week</button>
+    </div>
+    <div class="summary" id="summary"><div aria-live="polite"><h3 id="dates"></h3><p id="estimate"></p></div><button id="repeat">Repeat meals</button></div>
+    <div id="meals"></div>
+    <div id="editor" hidden></div>
+    <p id="storage"></p>
+  </section>
+  <footer><button id="prev" hidden>Previous</button><button class="prep-btn" id="start">Start prep</button></footer>
+</dialog>
+<dialog id="detail" aria-labelledby="detail-title"></dialog>
+<script src="app.js"></script>
+</body></html>

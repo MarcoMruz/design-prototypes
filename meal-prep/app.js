@@ -1,0 +1,554 @@
+(() => {
+  const el = id => document.getElementById(id);
+  const dialog = el('prep');
+  const ranges = el('ranges');
+  const primary = el('start');
+  const days = Array.from(document.querySelectorAll('.day-btn'));
+  const mealRows = Array.from(document.querySelectorAll('article')).slice(0,3);
+  const [oats,bowl,beef] = mealRows.map(row=>row.querySelector('img').src);
+  const slots = ['Breakfast','Lunch','Dinner'];
+  const times = ['08:00','12:30','19:00'];
+  const week = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const aisles={
+    'Meat & seafood':['Chicken breast','Beef strips','Peeled shrimp'],
+    'Produce':['Broccoli','Blueberries','Banana','Pineapple','Spinach','Potatoes','Bell pepper','Onion','Carrot','Cucumber','Lemon','Lettuce'],
+    'Dairy & eggs':['Greek yogurt','Milk','Eggs','Parmesan','Cream','Butter','Cheddar'],
+    'Bakery':['Bread','Tortilla'],
+    'Cupboard':['Basmati rice','Rolled oats','Protein powder','Pasta','Noodles','Chickpeas, drained','Chopped tomatoes','Olive oil','Soy sauce','Green curry paste','Coconut milk','Pesto','Cumin','Biryani spice','Enchilada sauce','Teriyaki sauce','Garam masala','Curry powder','Peanut butter'],
+    'Chilled':['Falafel','Hummus']
+  };
+  const units={Milk:'ml','Olive oil':'ml','Soy sauce':'ml','Coconut milk':'ml',Cream:'ml','Teriyaki sauce':'ml',Bread:'slices',Tortilla:'pcs',Eggs:'pcs'};
+  const amount=(name,n)=>`${n.toLocaleString('en-US')} ${name==='Bread'&&n===1?'slice':units[name]||'g'}`;
+  const reheating='Thaw frozen portions in the fridge. Reheat once to 74°C throughout.';
+  const chicken='Cook the chicken to 74°C in the thickest piece.';
+  const rice='Rinse the rice. Bring to a boil with water as directed on the pack. Cover and simmer on low for about 10 min, until tender.';
+  const pasta='Boil the pasta in water until al dente, following the pack. Drain.';
+  const packCold='Keep the wrap and cold toppings separate. Assemble just before eating.';
+  const recipe=(ingredients,prep,cook,pack,kind='hot',serve=reheating)=>({ingredients,prep,cook,pack,kind,serve});
+  const smoothie=(fruit)=>recipe({...fruit,Milk:180},'Wash, peel as needed and cut the fruit into small chunks.',[], 'Seal the fruit in individual freezer bags. Keep the milk refrigerated.','fruit','Blend each frozen fruit pack with 180 ml milk when ready to drink.');
+  const dishes=[
+    recipe({'Rolled oats':60,'Protein powder':20,Blueberries:60,Milk:150},'Mix the oats and protein powder in a dry bowl.',[], 'Divide the dry mix between jars. Freeze the berries separately. Keep milk chilled.','dry','Add 150 ml milk and 60 g berries per jar the night before. Refrigerate overnight and eat cold.'),
+    recipe({Eggs:2,Spinach:50,Bread:2,'Olive oil':5},'Wash and dry the spinach. Set aside the bread.',[['Wilt the spinach in oil','Heat a pan on medium. Stir the spinach in the oil until wilted, about 2 min.',2]],'Pack the spinach separately. Freeze the bread in pairs and keep eggs refrigerated in their shells.','eggs','Reheat spinach to 74°C. Cook two eggs until firm and toast two slices per serving. Assemble fresh.'),
+    recipe({'Rolled oats':50,Milk:80,Eggs:1,Banana:90,'Olive oil':5},'Blend the peeled banana, oats, milk and eggs into a smooth batter.',[['Cook the pancakes','Lightly oil a pan over medium heat. Cook small rounds for 2–3 min per side until set throughout (71°C).',3]],'Separate each stack with parchment and pack in shallow boxes.'),
+    smoothie({Blueberries:80,Banana:100}),
+    recipe({Potatoes:250,'Bell pepper':80,Onion:40,'Olive oil':10},'Heat the oven to 220°C. Dice potatoes, pepper and onion. Toss with oil.',[['Roast in a single layer','Spread across trays. Turn halfway and roast until tender and golden, about 25 min.',25]],'Divide the roasted vegetables between shallow boxes.'),
+    recipe({Eggs:2,Bread:2,'Bell pepper':50,Onion:30,'Olive oil':5},'Dice the onion and pepper. Keep eggs in their shells for serving.',[['Soften the filling','Sauté onion and pepper in the oil over medium heat for 5 min.',5]],'Box the filling. Freeze the bread in pairs and refrigerate the eggs separately.','eggs','Reheat filling to 74°C. Beat two eggs per serving, pour over filling, press in two bread slices and cook on both sides until set (71°C).'),
+    smoothie({Pineapple:160,Banana:60}),
+    recipe({'Chicken breast':200,'Basmati rice':75,Cucumber:80,Lemon:30,'Olive oil':8},'Set the cucumber and lemon aside for serving. On a separate board, slice chicken into even strips.',[['Cook the rice',rice,10],['Sear the chicken',`Heat the oil over medium-high heat. Sear strips in a single layer, turning after 4 min. ${chicken}`,4]],'Divide rice and chicken into shallow boxes. Chill rice within 1 hour. Keep whole cucumber and lemon refrigerated separately.','rice',reheating+' Slice the cucumber and lemon just before serving.'),
+    recipe({'Chicken breast':150,Tortilla:1,Lettuce:40,'Greek yogurt':40,'Olive oil':5},'Keep lettuce and yogurt cold. Slice chicken into strips on a separate board.',[['Cook the filling',`Sauté chicken in oil over medium heat, turning after 4 min. ${chicken}`,4]],'Box the chicken only. '+packCold,'wrap',reheating+' '+packCold),
+    recipe({Pasta:90,Pesto:30,Parmesan:15,Spinach:50},'Wash the spinach. Grate the Parmesan.',[['Cook the pasta',pasta],['Fold in the pesto','Return pasta to the warm pot. Stir in spinach until wilted, then add pesto and Parmesan.']],'Divide into shallow boxes. Reheat with a splash of water.'),
+    recipe({'Chickpeas, drained':160,'Chopped tomatoes':180,Carrot:100,Onion:60,Cumin:3,'Olive oil':8},'Dice the onion and carrot. Rinse the drained chickpeas.',[['Soften the vegetables','Sauté onion and carrot in oil over medium heat for 5 min. Stir in cumin.',5],['Simmer the tagine','Add chickpeas and tomatoes. Cover and simmer for 20 min until tender.',20]],'Ladle into shallow, leakproof containers. Leave room for expansion.'),
+    recipe({Falafel:120,Tortilla:1,Hummus:40,Cucumber:70},'Set aside tortillas. Keep cucumber and hummus cold.',[['Heat the falafel','Cook the falafel according to its package instructions until hot throughout.']],'Cool and box falafel only. '+packCold,'wrap',reheating+' '+packCold),
+    recipe({'Chicken breast':160,'Basmati rice':75,Onion:60,'Biryani spice':8,'Olive oil':8},'Slice the onion. Dice chicken on a separate board.',[['Brown the chicken',`Sauté onion, spices and chicken in oil over medium heat. ${chicken}`],['Cook the rice',rice+' Fold into the chicken.',10]],'Spread into shallow portions. Chill rice within 1 hour.','rice'),
+    recipe({'Chicken breast':150,Tortilla:2,'Enchilada sauce':120,Cheddar:35,'Olive oil':5},'Heat oven to 200°C. Grate cheese, then dice chicken on a separate board.',[['Cook the chicken',`Sauté chicken in oil over medium heat. ${chicken}`],['Bake the wraps','Fill tortillas with chicken. Roll, cover with sauce and cheese and bake for 15 min until bubbling.',15]],'Pack two enchiladas per box with their sauce.'),
+    recipe({'Beef strips':160,Broccoli:150,'Soy sauce':15,'Olive oil':8},'Cut broccoli into small florets. Keep raw beef on a separate board.',[['Sear the beef','Heat half the oil on high. Sear beef in small batches to at least 63°C and rest for 3 min on a clean plate.',3],['Stir-fry the broccoli','Fry broccoli in the rest of the oil for 4 min until tender. Toss with beef and soy sauce.',4]],'Divide beef and broccoli evenly between shallow boxes.'),
+    recipe({'Chicken breast':160,'Green curry paste':20,'Coconut milk':160,'Bell pepper':100},'Slice the pepper. Dice chicken on a separate board.',[['Simmer the curry',`Stir paste into coconut milk and bring to a simmer. Add pepper and chicken. Simmer for about 12 min. ${chicken}`,12]],'Divide the chicken and sauce into shallow, leakproof containers.'),
+    recipe({Pasta:90,'Chicken breast':150,Cream:80,Parmesan:25,Butter:10},'Grate Parmesan and cut the chicken into strips on a separate board.',[['Boil the pasta',pasta],['Make the sauce',`Sauté the chicken in butter over medium heat. ${chicken} Stir in cream and cheese. Simmer for 2 min and toss with pasta.`,2]],'Pack in shallow boxes. Stir gently while reheating to bring the sauce together.'),
+    recipe({Noodles:80,Carrot:80,Broccoli:100,'Bell pepper':80,'Soy sauce':15,'Olive oil':8},'Slice vegetables thinly. Prepare noodles according to the pack and drain.',[['Stir-fry the vegetables','Fry vegetables in oil over high heat until tender, about 5 min. Toss with noodles and soy sauce.',5]],'Portion noodles and vegetables evenly into shallow boxes.'),
+    recipe({'Chicken breast':170,Butter:15,'Chopped tomatoes':150,Cream:60,'Garam masala':6},'Dice chicken on a separate board. Measure out the spice.',[['Simmer the chicken',`Brown chicken in butter. Add spice and tomatoes. Simmer about 15 min. ${chicken} Stir in cream and bring back to a simmer.`,15]],'Divide evenly with the sauce in shallow, leakproof containers.'),
+    recipe({'Peeled shrimp':150,'Coconut milk':160,'Curry powder':6,Onion:50,'Olive oil':5},'Dice the onion. Keep shrimp chilled until the sauce is ready.',[['Make the sauce','Soften onion in oil over medium heat for 5 min. Stir in curry powder and coconut milk. Bring to a simmer.',5],['Add the shrimp','Simmer shrimp for about 3 min until opaque and firm throughout (63°C).',3]],'Pack shrimp and sauce in shallow boxes. Chill promptly.','seafood'),
+    recipe({'Chicken breast':170,'Teriyaki sauce':35,Broccoli:120,'Olive oil':5},'Cut broccoli into florets. Dice chicken on a separate board.',[['Stir-fry the chicken',`Sauté chicken in oil over medium heat. ${chicken}`],['Glaze with teriyaki','Add broccoli and sauce. Cover and cook about 5 min until tender.',5]],'Divide between shallow boxes, spooning over the glaze.')
+  ];
+  const snack={name:'Peanut butter banana toast',photo:document.querySelectorAll('article img')[3].src,time:5,slot:'Snack',at:'16:00',...recipe({Bread:1,'Peanut butter':20,Banana:80},'Toast the bread. Spread with peanut butter and top with sliced banana.',[], 'Make fresh between meals.','snack','Eat immediately.')};
+  function totals(items){
+    return items.reduce((sum,item)=>Object.entries(item.ingredients).reduce((values,[key,n])=>({...values,[key]:(values[key]||0)+n}),sum),{});
+  }
+  const quantityRows=values=>Object.entries(values).map(([name,n])=>`<div class="qty"><span>${name}</span><b>${amount(name,n)}</b></div>`).join('');
+  const portions=n=>`${n} ${n===1?'portion':'portions'}`;
+  const batches=items=>Array.from(new Set(items.map(item=>item.recipe)),recipe=>items.filter(item=>item.recipe===recipe));
+  const menu = [
+    [
+      ['Overnight protein oats',oats,10,'Add milk the night before'],
+      ['Egg & spinach toast','assets/egg-toast.jpeg',12,'Toast and assemble fresh'],
+      ['Oat pancakes','assets/pancakes.jpeg',20],
+      ['Blueberry banana smoothie','assets/blueberry-smoothie.jpeg',5,'Freeze fruit, blend fresh'],
+      ['Breakfast potatoes','assets/potatoes.jpeg',25],
+      ['Bread omelette','assets/omelette.jpeg',15,'Cook eggs fresh'],
+      ['Pineapple smoothie','assets/pineapple-smoothie.jpeg',5,'Freeze fruit, blend fresh']
+    ],[
+      ['Chicken rice bowl',bowl,25,'Cool rice promptly'],
+      ['Chicken wrap','assets/chicken-wrap.jpeg',15,'Pack filling separately'],
+      ['Pesto pasta','assets/pesto.jpeg',20],
+      ['Chickpea tagine','assets/tagine.jpeg',35],
+      ['Falafel wrap','assets/falafel.jpeg',25,'Pack filling separately'],
+      ['Chicken biryani','assets/biryani.jpeg',40,'Cool rice promptly'],
+      ['Chicken enchiladas','assets/enchiladas.jpeg',35]
+    ],[
+      ['Beef and broccoli stir-fry',beef,30],
+      ['Thai green curry','assets/green-curry.jpeg',30],
+      ['Chicken Alfredo','assets/alfredo.jpeg',25],
+      ['Vegetable stir-fry','assets/stir-fry.jpeg',20],
+      ['Butter chicken','assets/butter-chicken.jpeg',35],
+      ['Shrimp curry','assets/shrimp.jpeg',25],
+      ['Teriyaki chicken','assets/teriyaki.jpeg',25]
+    ]
+  ].map((group,i)=>group.map(([name,photo,time,note],j)=>({name,photo,time,note,...dishes[i*7+j]})));
+  const recipes=menu.flat();
+  const editor=el('editor');
+  const frequency = {1:'Every day',3:'Every 3 days',7:'Once a week'};
+  let usual = 3;
+  let selected = 0;
+  let length = usual;
+  let prepared = [];
+  let active=null;
+  let bought={};
+  let home={};
+  let packed={};
+  let currentTab='Plan';
+  let todaySlot=1;
+  const date = i => `${days[i%7].dataset.day.split(' ')[0]} ${14+i}`;
+  let choices = {};
+  const meals = day => slots.map((slot,i)=>{
+    const id=`${day}-${slot}`;
+    const original=menu[i][day%7];
+    const recipe=choices[id] || original;
+    return {...recipe,recipe,original,slot,day,id,at:times[i],done:prepared.includes(id)};
+  });
+  function session(count) {
+    const start = count===7 ? 0 : selected;
+    const dates = Array.from({length:count},(_,i)=>start+i);
+    const rows = dates.map(day=>({day,items:meals(day)}));
+    const pending = rows.flatMap(row=>row.items).filter(item=>!item.done);
+    const minutes=batches(pending).reduce((sum,group)=>sum+group[0].time+5*(group.length-1),0);
+    const label = count===1 ? date(start) : `${date(start)}–${date(dates.at(-1))}`;
+    return {rows,pending,minutes,label};
+  }
+  function refreshPlan() {
+    el('usual').textContent=frequency[usual];
+    const {pending,label}=session(length);
+    const progress=active&&active.index<active.steps.length?`Step ${active.index+1}/${active.steps.length}`:'Storage check';
+    el('prep-summary').textContent=active?`${active.label} · ${progress}`:`${label} · ${pending.length?portions(pending.length):'All prepared'}`;
+    el('open-prep').textContent=menuAction();
+    planHeader.querySelector('button').textContent=active?'Session options':'Edit menu';
+    meals(selected).forEach((item,i)=>{
+      const row=mealRows[i];
+      const image=row.querySelector('img');
+      image.src=item.photo;
+      image.alt=item.name;
+      row.querySelector('p').textContent=`${item.at} · ${item.slot}`;
+      row.querySelector('h2').textContent=item.name;
+      row.querySelector('p:last-child').textContent=item.done?`Prepared · ${packed[item.id]||'View meal'}`:`View recipe · ${item.time} min`;
+      row.querySelector('a').onclick=event=>{event.preventDefault();showRecipe(item)};
+      row.querySelector('button').setAttribute('aria-label',`Options for ${item.slot}: ${item.name}`);
+      row.querySelector('button').onclick=()=>{
+        if(active) return resume();
+        openMealMenu(item.name);
+        sheetBody.lastElementChild.remove();
+        sheetBody.children[0].disabled=item.done;
+        sheetBody.children[0].onclick=()=>{
+          closeSheet();
+          preview(length);
+          dialog.showModal();
+          chooseDish(item);
+        };
+        const toggle=sheetBody.children[1];
+        const done=prepared.includes(item.id);
+        toggle.textContent=done?'Mark as unprepared':'Mark as prepared';
+        toggle.onclick=()=>{
+          prepared=done?prepared.filter(id=>id!==item.id):[...prepared,item.id];
+          if(done) packed=without(packed,item.id);
+          refreshPlan();
+          closeSheet();
+        };
+      };
+    });
+    if(currentTab==='Today') renderToday();
+    if(currentTab==='Shopping') renderShopping();
+  }
+  function grouped(rows,render) {
+    return rows.map(({day,items})=>`<div><h4 id="day-${day}">${week[day%7]} ${day+14} Dec</h4>
+      <ul aria-labelledby="day-${day}">${items.map(item=>`<li>${render(item)}</li>`).join('')}</ul></div>`).join('');
+  }
+  function mealInfo(item,detail='') {
+    return `<img alt="" src="${item.photo}"><span><small><span class="time">${item.at}</span> ${item.slot}</small><strong>${item.name}</strong>${detail}</span>`;
+  }
+  function preview(count,scroll=0) {
+    length=count;
+    dialog.classList.remove('guide');
+    el('prev').hidden=true;
+    refreshPlan();
+    const {rows,pending,label,minutes}=session(count);
+    editor.hidden=true;
+    editor.replaceChildren();
+    el('prep-heading').textContent='Prep meals';
+    ['summary','meals','storage'].forEach(id=>el(id).hidden=false);
+    el('repeat').hidden=count===1 || pending.length===0;
+    ranges.hidden=false;
+    Array.from(ranges.children).forEach(button=>button.setAttribute('aria-pressed',Number(button.value)===count));
+    el('dismiss').textContent='×';
+    el('dismiss').setAttribute('aria-label','Close');
+    el('dates').textContent=count===1?'Breakfast, lunch & dinner':label;
+    el('estimate').textContent=pending.length ? `${portions(pending.length)} · ~${duration(minutes)}` : 'All meals prepared';
+    el('meals').innerHTML=grouped(rows,item=>item.done
+      ? `<div>${mealInfo(item)}<span class="done">Prepared</span></div>`
+      : `<button value="${item.id}">${mealInfo(item)}</button>`);
+    el('meals').querySelectorAll('button').forEach(button=>{
+      button.onclick=()=>showRecipe(pending.find(item=>item.id===button.value));
+    });
+    el('storage').textContent=pending.length?'Your usual cooking schedule stays the same.':'Choose another range or return to your plan.';
+    primary.textContent=pending.length?'Prep whole menu':'Back to plan';
+    primary.disabled=false;
+    primary.onclick=pending.length?showTotals:()=>dialog.close();
+    el('dismiss').onclick=()=>dialog.close();
+    dialog.scrollTop=scroll;
+  }
+  function edit(title,content,apply) {
+    const scroll=dialog.scrollTop;
+    const trigger=document.activeElement;
+    const back=()=>{
+      preview(length,scroll);
+      const target=trigger.id ? el(trigger.id) : el('meals').querySelector(`[value="${trigger.value}"]`);
+      target?.focus({preventScroll:true});
+    };
+    ['summary','meals','storage','ranges'].forEach(id=>el(id).hidden=true);
+    el('prep-heading').textContent=title;
+    el('dismiss').textContent='Back';
+    el('dismiss').setAttribute('aria-label','Back');
+    el('dismiss').onclick=back;
+    editor.hidden=false;
+    editor.innerHTML=content;
+    primary.textContent='Apply';
+    primary.onclick=()=>{
+      const updates=apply();
+      choices={...choices,...updates};
+      refreshPlan();
+      back();
+    };
+    dialog.scrollTop=0;
+    el('dismiss').focus({preventScroll:true});
+  }
+  el('repeat').onclick=()=>{
+    const {pending,label}=session(length);
+    const groups=slots.map(slot=>pending.filter(item=>item.slot===slot));
+    const controls=groups.map((items,i)=>{
+      const same=items.length>1 && items.every(item=>item.recipe===items[0].recipe);
+      const hint=items.length>1?items[0].name:'Fewer than two meals left';
+      return `<label><span><strong>${slots[i]}</strong><small>${hint}</small></span><input type="checkbox" aria-label="${slots[i]}" ${same?'checked':''} ${items.length<2?'disabled':''}></label>`;
+    });
+    edit('Repeat meals',`<h3>${label}</h3><p>Choose which meals to repeat each day. Uncheck a meal to restore the varied menu.</p>${controls.join('')}<p>Prepared meals stay as they are.</p>`,()=>{
+      const changes=Array.from(editor.querySelectorAll('input')).flatMap((box,i)=>{
+        if(box.checked===box.defaultChecked) return [];
+        return groups[i].map(item=>[item.id,box.checked?groups[i][0].recipe:item.original]);
+      });
+      return Object.fromEntries(changes);
+    });
+  };
+  function chooseDish(item) {
+    const {pending}=session(length);
+    const sameDay=pending.filter(m=>m.day===item.day);
+    const sameSlot=pending.filter(m=>m.slot===item.slot);
+    const scopes=[['This meal only',[item]]];
+    const mains=sameDay.filter(m=>m.slot!=='Breakfast');
+    if(item.slot!=='Breakfast' && mains.length===2) scopes.push(['Lunch & dinner this day',mains]);
+    if(sameDay.length>1) scopes.push([sameDay.length===3?'All meals this day':'Remaining meals this day',sameDay]);
+    if(sameSlot.length>1) scopes.push([`Every ${item.slot.toLowerCase()} in this session`,sameSlot]);
+    const options=Array.from(new Set([item.recipe,...menu[slots.indexOf(item.slot)],...recipes]));
+    const dishes=options.map(r=>`<button class="choice"><img alt="" src="${r.photo}">${r.name}</button>`);
+    let recipe=item.recipe;
+    let targets=[item];
+    edit('Choose a dish',`<p>${date(item.day)} · ${item.at} ${item.slot}</p><div id="choices">${dishes.join('')}</div><h3>Use for</h3><div id="scope">${scopes.map(([name])=>`<button class="choice">${name}</button>`).join('')}</div>`,()=>Object.fromEntries(targets.map(m=>[m.id,recipe])));
+    function select(id,change) {
+      const buttons=Array.from(el(id).children);
+      buttons.forEach((button,i)=>{
+        button.setAttribute('aria-pressed',i===0);
+        button.onclick=()=>{
+          buttons.forEach(b=>b.setAttribute('aria-pressed',b===button));
+          change(i);
+        };
+      });
+    }
+    select('choices',i=>recipe=options[i]);
+    select('scope',i=>targets=scopes[i][1]);
+  }
+  const detail=el('detail');
+  const plan=document.querySelector('body>main');
+  const planHeader=document.querySelector('body>header');
+  const nav=Array.from(document.querySelectorAll('nav[aria-label="Primary"] a'));
+  const tabNames=['Today','Plan','Shopping'];
+  const android=Boolean(nav[1].querySelector('div'));
+  nav.forEach(link=>{
+    link.className=nav[0].className;
+    const icon=link.querySelector('.material-symbols-outlined');
+    if(link.querySelector('div')) link.firstElementChild.replaceWith(icon);
+    icon.classList.remove('text-on-secondary-container');
+    if(android) link.classList.add('material-tab');
+  });
+  const without=(obj,key)=>Object.fromEntries(Object.entries(obj).filter(([k])=>k!==key));
+  const duration=n=>n<60?`${n} min`:[`${Math.floor(n/60)} hr`,n%60?`${n%60} min`:''].join(' ').trim();
+  const settings=`<button class="settings" aria-label="Cooking settings"><svg width="23" height="23" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><path d="M10 3h4l.6 2.6 2.2 1.3 2.6-.8 2 3.5-2 1.9v2.3l2 1.8-2 3.5-2.6-.8-2.2 1.2L14 22h-4l-.6-2.5-2.2-1.2-2.6.8-2-3.5 2-1.8v-2.3l-2-1.9 2-3.5 2.6.8 2.2-1.3Z"/><circle cx="12" cy="12.5" r="3.5"/></svg></button>`;
+  function sheetView(title,content,action='',handler=null){
+    detail.innerHTML=`<header><h2 id="detail-title">${title}</h2><button aria-label="Close" id="close-detail">×</button></header><section>${content}</section>${action?`<footer><button class="prep-btn" id="detail-action">${action}</button></footer>`:''}`;
+    el('close-detail').onclick=()=>detail.close();
+    if(action) el('detail-action').onclick=()=>{detail.close();handler()};
+    if(!detail.open) detail.showModal();
+    detail.scrollTop=0;
+  }
+  function switchTab(name){
+    currentTab=name;
+    plan.hidden=planHeader.hidden=name!=='Plan';
+    el('today').hidden=name!=='Today';
+    el('shopping').hidden=name!=='Shopping';
+    nav.forEach((link,i)=>{
+      link.setAttribute('aria-label',tabNames[i]);
+      link.removeAttribute('aria-current');
+      if(name===tabNames[i]) link.setAttribute('aria-current','page');
+      link.onclick=e=>{e.preventDefault();switchTab(tabNames[i])};
+    });
+    refreshPlan();
+    window.scrollTo(0,0);
+  }
+  function openMenu(){
+    if(active) return resume();
+    preview(length);
+    if(!dialog.open) dialog.showModal();
+  }
+  function swap(item){
+    if(active) return resume();
+    if(!session(length).pending.some(m=>m.id===item.id)) days[item.day%7].click();
+    if(!dialog.open) openMenu();
+    chooseDish(item);
+  }
+  function showRecipe(item){
+    const editable=!item.done && item.id && !active;
+    const steps=[item.prep,...item.cook.map(step=>step[1]),item.pack,item.serve];
+    const body=`<img class="dish" alt="${item.name}" src="${item.photo}"><div class="between"><p>${item.time} min · 1 portion</p>${editable?'<button id="swap">Swap meal</button>':''}</div>
+      ${item.done?`<h3>Prepared · ${packed[item.id]||'Ready'}</h3><p>${item.serve}</p>`:''}
+      <h3>Ingredients</h3>${quantityRows(item.ingredients)}
+      <h3>How to make it</h3><ol>${steps.map(step=>`<li>${step}</li>`).join('')}</ol>`;
+    const snackOnly=item.kind==='snack';
+    const action=snackOnly?'Done':menuAction();
+    sheetView(item.name,body,action,()=>{if(!snackOnly) showTotals()});
+    if(editable) el('swap').onclick=()=>{detail.close();swap(item)};
+  }
+  function menuAction(){
+    if(active) return 'Resume prep';
+    return session(length).pending.length?'Prep whole menu':'View menu';
+  }
+  function library(){
+    sheetView('Browse recipes',`<input type="search" id="search" aria-label="Search recipes" placeholder="Search recipes"><div class="library">${recipes.map(r=>`<button><img alt="" src="${r.photo}">${r.name}<small>${r.time} min</small></button>`).join('')}</div>`);
+    const cards=Array.from(detail.querySelectorAll('.library button'));
+    cards.forEach((card,i)=>card.onclick=()=>showRecipe(recipes[i]));
+    el('search').oninput=e=>cards.forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(e.target.value.toLowerCase().trim()));
+  }
+  function preferences(){
+    sheetView('Cooking frequency',`<p>Set the usual interval between prep sessions.</p>${[1,3,7].map(count=>`<button class="choice" value="${count}" aria-pressed="${count===usual}">${frequency[count]}</button>`).join('')}`);
+    detail.querySelectorAll('.choice').forEach(button=>button.onclick=()=>{usual=Number(button.value);detail.close();refreshPlan()});
+  }
+  function renderToday(){
+    const list=[...meals(0),snack];
+    const item=list[todaySlot];
+    const {pending,label}=session(length);
+    const context=item.done?'Prepared':(todaySlot===1?'Up next':'Today');
+    el('today').innerHTML=`<header><h1>Today</h1>${settings}</header>
+      <div class="slots">${list.map((m,i)=>`<button aria-pressed="${i===todaySlot}"><img src="${m.photo}" alt=""><span>${m.slot}</span></button>`).join('')}</div>
+      <button id="hero"><img src="${item.photo}" alt=""><span><small>${context} · ${item.slot} · ${item.at}</small><strong>${item.name}</strong>${item.time} min · <u>${Object.keys(item.ingredients).length} ingredients ›</u></span></button>
+      <button id="today-swap">${item.done||todaySlot===3||active?'View recipe':'Swap meal'}</button>
+      <button id="today-prep" class="prep-btn">${menuAction()}<small>${active?active.label:label} · ${portions(active?active.pending.length:pending.length)}</small></button>
+      <div class="links"><button id="browse">Browse recipes</button><button id="adjust">${active?'Session options':'Edit menu'}</button></div>`;
+    el('today').querySelectorAll('.slots button').forEach((b,i)=>b.onclick=()=>{todaySlot=i;renderToday()});
+    el('hero').onclick=()=>showRecipe(item);
+    el('today-swap').onclick=()=>item.done||todaySlot===3||active?showRecipe(item):swap(item);
+    el('today-prep').onclick=showTotals;
+    el('today').querySelector('.settings').onclick=preferences;
+    el('browse').onclick=library;
+    el('adjust').onclick=sessionOptions;
+  }
+  const snackRow=document.querySelectorAll('article')[3];
+  snackRow.querySelector('a').onclick=e=>{e.preventDefault();showRecipe(snack)};
+  snackRow.querySelector('button').remove();
+  snackRow.querySelector('p:last-child').textContent='Make fresh · Outside prep';
+  function sessionOptions(){
+    if(!active) return openMenu();
+    const done=active.pending.filter(m=>prepared.includes(m.id)).length;
+    sheetView('Session options',`<p>${done} of ${active.pending.length} portions packed. Ending this session keeps packed meals and clears the current step and timers.</p><button class="choice" id="end-session">End session & edit menu</button>`,'Resume prep',resume);
+    el('end-session').onclick=()=>{active=null;detail.close();openMenu()};
+  }
+  planHeader.querySelector('button').onclick=sessionOptions;
+  function shoppingRange(){
+    sheetView('Shopping period',`<p>Shopping and prep use the same menu.</p>${[1,3,7].map((n,i)=>`<button class="choice" value="${n}" aria-pressed="${length===n}">${['1 day','3 days','Whole week'][i]} · ${session(n).label}</button>`).join('')}`);
+    detail.querySelectorAll('.choice').forEach(b=>b.onclick=()=>{length=Number(b.value);detail.close();refreshPlan()});
+  }
+  const remaining=(name,n)=>Math.max(0,n-(home[name]||0)-(bought[name]||0));
+  function breakdown(name,n,items){
+    const used=items.filter(m=>m.ingredients[name]);
+    const extra=Math.max(0,(home[name]||0)+(bought[name]||0)-n);
+    const row=(label,num)=>`<div class="qty"><span>${label}</span><b>${amount(name,num)}</b></div>`;
+    sheetView(name,`${row('Needed for prep',n)}<label class="qty">Already at home<input id="at-home" type="number" min="0" step="1" inputmode="numeric" value="${home[name]||0}"> ${units[name]||'g'}</label>
+      ${row('Bought',bought[name]||0)}<div class="qty"><strong>Still to buy</strong><b id="needed">${amount(name,remaining(name,n))}</b></div>
+      ${extra?row('Left over',extra):''}${used.length?'<h3>Used in</h3>':'<p>Not needed for this menu.</p>'}${used.map(m=>row(`${date(m.day)} · ${m.name}`,m.ingredients[name])).join('')}`,'Save',()=>{
+        home={...home,[name]:Number(el('at-home').value)};
+        renderShopping();
+      });
+    el('at-home').oninput=e=>{
+      el('detail-action').disabled=!e.target.validity.valid;
+      el('needed').textContent=amount(name,Math.max(0,n-(bought[name]||0)-Number(e.target.value)));
+    };
+  }
+  function renderShopping(){
+    const {pending,label}=active||session(length);
+    const items=pending.filter(m=>!prepared.includes(m.id));
+    const required=totals(items);
+    const list=Object.entries(aisles).map(([category,names])=>{
+      const rows=names.filter(name=>required[name]).map(name=>shoppingRow(name,required[name]));
+      return rows.length?`<h2>${category}</h2>${rows.join('')}`:'';
+    }).join('');
+    const saved=Object.keys(bought).filter(name=>bought[name]&&!required[name]);
+    const left=Object.entries(required).filter(([key,n])=>remaining(key,n)>0).length;
+    el('shopping').innerHTML=`<header><h1>Shopping</h1><button id="period">${label} ⌄</button>${settings}</header>
+      <div class="between shopping-summary"><span>${left?`${left} items left`:'List complete'} · ${portions(items.length)}</span><button class="prep-btn" id="shop-prep">${menuAction()}</button></div>
+      ${list||'<p>All meals prepared. Choose another period to shop.</p>'}
+      ${saved.length?`<h2>Bought · outside this menu</h2>${saved.map(name=>shoppingRow(name,0)).join('')}`:''}`;
+    el('period').onclick=active?sessionOptions:shoppingRange;
+    el('shop-prep').onclick=showTotals;
+    el('shopping').querySelector('.settings').onclick=preferences;
+    el('shopping').querySelectorAll('.grocery').forEach(row=>{
+      const name=row.dataset.name;
+      const n=required[name]||0;
+      row.querySelector('button').onclick=()=>breakdown(name,n,items);
+      row.querySelector('input').onchange=e=>{
+        bought=e.target.checked?{...bought,[name]:Math.max(0,n-(home[name]||0))}:without(bought,name);
+        renderShopping();
+        el('shopping').querySelector(`[data-name="${name}"] input`)?.focus({preventScroll:true});
+      };
+    });
+  }
+  function shoppingRow(name,n){
+    const need=remaining(name,n);
+    const complete=need===0;
+    const stock=(home[name]||0)>=n && !bought[name];
+    const hint=stock?'At home':(need&&bought[name]?`${amount(name,bought[name])} bought`:'');
+    return `<div class="grocery" data-name="${name}"><label><input type="checkbox" aria-label="${name}" ${complete?'checked':''} ${stock?'disabled':''}></label><button><span><span>${name}</span>${hint?`<small>${hint}</small>`:''}</span><b>${amount(name,need||bought[name]||n)}</b>›</button></div>`;
+  }
+  function panel(title,exit,onExit,content,action,next){
+    ['summary','meals','storage','ranges'].forEach(id=>el(id).hidden=true);
+    el('prep-heading').textContent=title;
+    el('dismiss').textContent=exit;
+    el('dismiss').setAttribute('aria-label',exit);
+    el('dismiss').onclick=onExit;
+    dialog.classList.add('guide');
+    editor.hidden=false;
+    editor.innerHTML=content;
+    editor.parentElement.scrollTop=0;
+    primary.textContent=action;
+    primary.disabled=false;
+    primary.onclick=next;
+    el('prev').hidden=true;
+    if(!dialog.open) dialog.showModal();
+    dialog.scrollTop=0;
+    el('prep-heading').tabIndex=-1;
+    el('prep-heading').focus({preventScroll:true});
+  }
+  function showTotals(){
+    if(active) return resume();
+    const data=session(length);
+    const {pending,label,minutes}=data;
+    if(!pending.length) return openMenu();
+    const ingredients=totals(pending);
+    const groups=batches(pending);
+    panel('Whole menu','Menu',openMenu,`<p>${label} · ${portions(pending.length)} · ~${duration(minutes)}</p>
+      <div class="strip">${groups.slice(0,3).map(([m])=>`<img alt="${m.name}" src="${m.photo}">`).join('')}</div>
+      <h3>Gather your ingredients</h3><p>Totals for ${groups.length} ${groups.length===1?'dish':'dishes'}. Prep, cook and pack each batch before moving on.</p>
+      ${quantityRows(ingredients)}<p>Sample quantities and times. Use packet directions and check doneness as you cook.</p>`, 'Start prep',()=>{
+      active={...data,index:0,steps:buildSteps(groups),timers:{}};
+      resume();
+    });
+  }
+  function locationFor(item,start){
+    if(item.kind==='fruit') return 'Freezer · fruit';
+    if(item.kind==='dry') return 'Cupboard · freeze berries';
+    const short=['rice','seafood'].includes(item.kind);
+    const freeze=item.day-start>=(short?1:2);
+    const place=freeze?'Freezer':'Fridge';
+    if(item.kind==='wrap'||item.kind==='eggs') return `${place} · filling only`;
+    return place;
+  }
+  function buildSteps(groups){
+    const setup={phase:'Set up',title:'Get your kitchen ready',text:'Wash hands and clear a work surface. Set out a clean board for produce, a separate one for raw meat, and a food thermometer. Keep perishables chilled until needed.'};
+    const labels={phase:'Prepare',title:'Label your containers',text:'Set out one container or kit per portion. Write the dish, meal time and date on each. Use shallow boxes for cooked food.'};
+    const steps=groups.flatMap((group,i)=>{
+      const item=group[0];
+      const prep={phase:'Prepare',title:'Prepare the ingredients',text:item.prep};
+      const cook=item.cook.map(([title,text,timer])=>({phase:'Cook',title,text,timer}));
+      const store={phase:'Pack',title:`Pack ${portions(group.length)}`,text:item.pack};
+      return [prep,...cook,store].map(step=>({...step,group,batch:i+1,total:groups.length}));
+    });
+    return [setup,labels,...steps];
+  }
+  function labelsFor(items,includeName=false){
+    return items.map(m=>`<div class="stored"><div>${date(m.day)} · ${m.at} ${m.slot}${includeName?`<strong>${m.name}</strong>`:''}</div><b>${locationFor(m,active.rows[0].day)}</b></div>`).join('');
+  }
+  function stepContent(step){
+    const {group,phase,title,text,timer}=step;
+    const item=group?.[0];
+    const photo=item?`<img src="${item.photo}" class="dish" alt=""><p>Batch ${step.batch} of ${step.total} · ${portions(group.length)}</p><h3>${item.name}</h3>`:'';
+    const scale=group?.length>1?'<p>Use extra pans or cook in rounds if crowded. Check each batch separately.</p>':'';
+    const context=`<div class="between"><span id="phase">${phase}</span><button id="ingredients">Ingredients</button></div><div id="timers"></div>`;
+    const heading=`${context}${photo}<h3 class="instruction">${title}</h3><p class="lead">${text}</p>`;
+    if(!group) return heading+(phase==='Prepare'?labelsFor(active.pending,true):`<h3>${portions(active.pending.length)} · ${active.label}</h3><p>Pack each batch as it’s ready. Refrigerate at 4°C or below within 2 hours, or within 1 hour above 32°C. Cool rice within 1 hour. Freeze later portions promptly at −18°C.</p>`);
+    if(phase==='Pack') return `${heading}<p>${group.length===1?'Label and store this portion now.':`Divide evenly into ${group.length} portions and store as labeled.`}</p>${labelsFor(group)}<h3>When serving</h3><p>${item.serve}</p>`;
+    if(phase==='Prepare') return `${heading}${scale}${quantityRows(totals(group))}`;
+    return `${heading}${timer?`<button id="timer">${timer} min timer</button>`:''}${quantityRows(totals(group))}`;
+  }
+  function finishBatch(group){
+    const ids=group.map(m=>m.id);
+    prepared=Array.from(new Set([...prepared,...ids]));
+    packed={...packed,...Object.fromEntries(group.map(m=>[m.id,locationFor(m,active.rows[0].day)]))};
+    const used=totals(group);
+    const deduct=(stock,other)=>Object.fromEntries(Object.entries(stock).map(([key,n])=>[key,Math.max(0,n-Math.max(0,(used[key]||0)-(other[key]||0)))]));
+    bought=deduct(bought,home);
+    home=deduct(home,{});
+  }
+  function advance(){
+    const step=active.steps[active.index];
+    if(step.phase==='Pack'&&!prepared.includes(step.group[0].id)) finishBatch(step.group);
+    active={...active,index:active.index+1};
+    resume();
+  }
+  function resume(){
+    const {steps,index,pending}=active;
+    const step=steps[index];
+    if(!step){
+      panel('Storage check','Pause',()=>dialog.close(),`<h3>${portions(pending.length)} packed</h3><p>Check the labels. Keep fresh toppings separate. Thaw frozen cooked meals in the fridge and reheat once to 74°C.</p>${labelsFor(pending,true)}`,'Finish prep',()=>{
+        active=null;
+        dialog.close();
+        refreshPlan();
+      });
+    }else{
+      panel(`Step ${index+1} of ${steps.length}`,'Pause',()=>dialog.close(),`<progress value="${index+1}" max="${steps.length}"></progress>${stepContent(step)}`,step.phase==='Pack'?'Packed & stored':'Next',advance);
+      el('ingredients').onclick=()=>sheetView('Ingredients',`<p>${step.group?step.group[0].name:'Whole menu'} · ${portions((step.group||pending).length)}</p>${quantityRows(totals(step.group||pending))}`,'Back to step',()=>{});
+      if(step.timer) el('timer').onclick=()=>{
+        active={...active,timers:{...active.timers,[index]:Date.now()+step.timer*60000}};
+        renderTimers();
+      };
+      renderTimers();
+    }
+    el('prev').hidden=index===0;
+    el('prev').onclick=()=>{active={...active,index:index-1};resume()};
+  }
+  function renderTimers(){
+    if(!active||!el('timers')) return;
+    const timers=Object.entries(active.timers);
+    if(el('timer')) el('timer').hidden=Boolean(active.timers[active.index]);
+    el('timers').innerHTML=timers.map(([id,end])=>{
+      const sec=Math.max(0,Math.ceil((end-Date.now())/1000));
+      const time=sec?`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`:'Done';
+      return `<button value="${id}">${active.steps[id].title} · ${time} ×</button>`;
+    }).join('');
+    Array.from(el('timers').children).forEach(button=>button.onclick=()=>{active={...active,timers:without(active.timers,button.value)};renderTimers()});
+  }
+  setInterval(()=>{if(active&&Object.keys(active.timers).length) renderTimers()},1000);
+  dialog.addEventListener('close',refreshPlan);
+  days.forEach((button,i)=>button.addEventListener('click',()=>{selected=i;refreshPlan()}));
+  el('frequency').onclick=()=>{
+    openSheet('frequency-sheet');
+    Array.from(sheetBody.children).forEach((button,i)=>{
+      const count=[1,3,7][i];
+      button.classList.toggle('font-medium',count===usual);
+      button.setAttribute('aria-pressed',count===usual);
+      button.onclick=()=>{usual=count;if(!active)length=count;refreshPlan();closeSheet()};
+    });
+  };
+  el('open-prep').onclick=showTotals;
+  Array.from(ranges.children).forEach(button=>button.onclick=()=>preview(Number(button.value)));
+  switchTab('Plan');
+})();

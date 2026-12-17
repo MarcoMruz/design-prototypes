@@ -68,28 +68,67 @@
   nav[aria-label=Primary] a .material-symbols-outlined{font-variation-settings:'FILL' 0!important}
   nav[aria-label=Primary] a[aria-current] .material-symbols-outlined{font-variation-settings:'FILL' 1!important}
   .tab{width:100%;max-width:576px;margin:auto;padding:4px 16px 86px;flex:1;color:var(--ink)}
-  .tab header,#detail header,.between,.qty,.stored,.links,.slots,.grocery,.grocery button{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .tab header,#detail header,.between,.qty,.stored,.slots,.grocery,.grocery button{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .tab header{min-height:48px}
   .tab h1,#detail h2{font-size:24px;line-height:1.14;font-weight:650;letter-spacing:-.03em}
   .tab button,#detail button,#prep button{min-height:44px}
   .settings{display:grid;place-items:center;min-width:44px;margin-right:-10px;color:var(--muted)}
-  .slots{margin:14px 0 16px;gap:4px}
-  .slots button{font-size:12px;color:var(--muted);min-width:55px}
-  .slots img{width:48px;height:48px;border-radius:50%;object-fit:cover;margin:4px auto 5px}
-  .slots span{display:inline-block;padding-bottom:2px;border-bottom:1px solid transparent}
-  .slots [aria-pressed=true] img{outline:2px solid var(--ink);outline-offset:2px}
-  .slots [aria-pressed=true] span{border-color:currentColor;color:var(--ink)}
-  #hero{position:relative;display:flex;align-items:end;isolation:isolate;width:100%;height:clamp(265px,calc(100dvh - 394px),555px);border-radius:14px;overflow:hidden;text-align:left;background:#141411;color:#fff}
-  #hero img,#hero:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
-  #hero:after{content:'';background:linear-gradient(transparent 36%,rgba(0,0,0,.15) 52%,rgba(8,8,7,.94) 93%)}
-  #hero span{padding:20px;font-size:14px}
-  #hero strong{display:block;font-size:30px;font-weight:650;line-height:1.1;letter-spacing:-.03em;margin:7px 0 10px}
-  #hero small{font-size:13px;color:#eee} #hero u{text-underline-offset:4px}
-  #today-swap,#today-prep{display:block;width:100%}
-  #today-swap,.links{color:var(--muted);font-size:14px;margin:6px 0}
-  #today-prep{min-height:56px;border-radius:13px;font-size:16px}
-  #today-prep small{display:block;font-weight:450;font-size:12px}
-  .links{justify-content:space-evenly}
+  body:has(#today:not([hidden])){min-height:0;height:100dvh;background:var(--paper)}
+  body:has(#today:not([hidden])) nav[aria-label=Primary]{position:static;order:1;flex:none}
+  #today{padding:0;min-height:0;display:flex;flex-direction:column}
+  #today header{padding:4px 6px 0 18px;gap:4px}
+  #today-prep{margin-left:auto;font-size:14px;font-weight:600}
+  #adjust{width:44px;letter-spacing:2px;font-weight:700}
+  .slots{padding:6px 10px 12px;gap:4px}
+  .slots button{font-size:12px;font-weight:550;flex:1}
+  .slots img{width:clamp(42px,6.6dvh,60px);aspect-ratio:1;border-radius:50%;object-fit:cover;margin:4px auto 8px;outline:1.5px solid var(--ink);outline-offset:2px}
+  .discovery{position:relative;flex:1;min-height:0;color:white;background:#151411}
+  .feed-tabs{position:absolute;inset:0 0 auto;z-index:1;display:flex;justify-content:center;gap:18px;padding:6px 0 22px;background:linear-gradient(#080604ba,transparent);pointer-events:none}
+  .feed-tabs button{pointer-events:auto;font-size:16px;font-weight:650;opacity:.8;text-shadow:0 1px 5px #000;min-width:48px}
+  .feed-tabs [aria-pressed=true]{opacity:1;text-decoration:underline;text-underline-offset:8px;text-decoration-thickness:2px}
+  #browse{display:grid;place-items:center;position:absolute;right:6px;opacity:1;filter:drop-shadow(0 1px 3px #0008)}
+  #recipe-feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none}
+  .feed-recipe{position:relative;isolation:isolate;min-height:100%;display:flex;flex-direction:column;justify-content:flex-end;scroll-snap-align:start;scroll-snap-stop:always;padding:80px clamp(16px,5vw,25px) 42px}
+  .feed-recipe>img,.feed-recipe::after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
+  .feed-recipe::after{content:'';background:linear-gradient(transparent 36%,#09070440 53%,#090704e6 89%)}
+  .feed-caption,.feed-buttons,.picked-recipe{display:flex;align-items:center;gap:12px}
+  .feed-caption{justify-content:space-between;text-shadow:0 1px 6px #0009}
+  .discovery h2{font-size:clamp(28px,8.5vw,40px);font-weight:650;letter-spacing:-.04em;line-height:1.06;text-wrap:balance}
+  .discovery p{font-size:15px;margin-top:8px;font-weight:500}
+  .save-recipe{position:relative;z-index:1;display:grid;place-items:center;gap:4px;min-width:52px;font-weight:600;font-size:13px}
+  .save-recipe svg{filter:drop-shadow(0 1px 3px #0009)}
+  .save-recipe[aria-pressed=true] svg{fill:currentColor}
+  .feed-buttons{margin-top:20px;font-weight:650;font-size:16px}
+  .feed-buttons button{flex:1;min-height:50px;border-radius:30px}
+  .feed-buttons .add-menu{background:white;color:#131312;flex:1.35}
+  .view-recipe::before{content:'';position:absolute;inset:0 0 42%;z-index:0}
+  .swipe-hint{position:absolute;bottom:10px;align-self:center;font-size:12px;font-weight:550}
+  .empty-feed{height:100%;display:grid;place-content:center;text-align:center;padding:20px}
+  .empty-feed button{margin:20px auto 0;background:white;color:#151512}
+  #feed-notice{display:flex;align-items:center;justify-content:space-between;gap:8px;position:absolute;top:58px;left:12px;right:12px;background:var(--paper);color:var(--ink);font-size:14px;border-radius:14px;padding:6px 14px;box-shadow:0 3px 14px #0004}
+  #feed-notice:empty{display:none}
+  #feed-notice button{font-weight:650;text-decoration:underline;white-space:nowrap}
+  .picked-recipe{font-size:18px;font-weight:600}
+  .picked-recipe img{width:56px;height:56px;object-fit:cover;border-radius:12px}
+  .menu-days{display:grid;grid-template-columns:repeat(6,1fr);margin-top:10px;gap:3px}
+  .menu-days button{font-size:14px;font-weight:550;padding:6px 0;border-radius:12px;background:var(--track)}
+  .menu-days [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+  .menu-slots button{width:100%;display:flex;align-items:center;text-align:left;gap:10px;border-bottom:1px solid var(--line);font-size:15px;font-weight:600;padding:10px 0}
+  .menu-slots button::before{content:'';width:20px;height:20px;flex:none;border:1.5px solid var(--muted);border-radius:50%}
+  .menu-slots [aria-pressed=true]::before{background:var(--ink);box-shadow:inset 0 0 0 4px var(--paper)}
+  .menu-slots small{font-weight:400}
+  #replacement{padding-top:14px}
+  @media(max-height:680px){
+    .slots{padding-block:0 6px}
+    .slots img{width:38px;margin-bottom:6px}
+    .feed-recipe{padding-block:58px 34px}
+    .feed-buttons{margin-top:12px;font-size:15px;gap:6px}
+    .feed-caption h2{font-size:26px}
+    .swipe-hint{bottom:6px}
+    .menu-slots button{padding:5px 0}
+    #detail section:has(.menu-days) h3{margin-top:9px;font-size:16px}
+  }
+  @media(prefers-reduced-motion:no-preference){.save-recipe[aria-pressed=true] svg{animation:react .28s ease-out}}
   #period{margin-left:auto;color:var(--muted);font-size:14px}
   .shopping-summary{position:sticky;top:0;z-index:1;background:var(--paper);font-size:13px;padding:8px 0;gap:4px;color:var(--muted)}
   #shop-prep{font-size:14px;padding:0 14px}
@@ -131,8 +170,8 @@
   #prep .between{margin-bottom:6px}#prep #editor p{font-size:15px}
   #prep #editor h3:not(.instruction){margin-top:10px}
   #prep #editor .dish+p{margin:0}#prep.guide #editor .dish+p+h3{margin-top:3px;font-size:17px}
-  @media(max-width:365px){.tab{padding-inline:12px}.tab h1{font-size:21px}.tab header{gap:3px}#period{font-size:12px}.grocery button>span{font-size:15px}.shopping-summary{font-size:12px}#shop-prep{font-size:13px;padding:0 10px}#hero strong{font-size:25px}#prep-row span{font-size:12px}}
-  @media(prefers-reduced-motion:no-preference){#hero img,#prep.guide #editor,.tab:not([hidden]){animation:appear .16s ease-out} @keyframes appear{from{opacity:.65;transform:translateY(3px)}}}
+  @media(max-width:365px){.tab{padding-inline:12px}.tab h1{font-size:21px}.tab header{gap:3px}#period{font-size:12px}.grocery button>span{font-size:15px}.shopping-summary{font-size:12px}#shop-prep{font-size:13px;padding:0 10px}#prep-row span{font-size:12px}}
+  @media(prefers-reduced-motion:no-preference){#prep.guide #editor,.tab:not([hidden]){animation:appear .16s ease-out} @keyframes appear{from{opacity:.65;transform:translateY(3px)}}}
 
 #prep.reel{--gutter:clamp(16px,5vw,24px);background:#100f0d;color:#fff;isolation:isolate}
 #prep.reel::backdrop{background:#100f0d}

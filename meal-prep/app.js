@@ -177,9 +177,17 @@
   let home={};
   let packed={};
   let currentTab='Plan';
-  let todaySlot=1;
   const date = i => `${days[i%7].dataset.day.split(' ')[0]} ${14+i}`;
-  let choices = {};
+  const savedChoices=Object.entries(preferences.menu||{}).map(([id,name])=>[id,recipes.find(r=>r.name===name)]);
+  let choices=Object.fromEntries(savedChoices.filter(([,recipe])=>recipe));
+
+  function updateMenu(updates,message){
+    choices={...choices,...updates};
+    const names=Object.fromEntries(Object.entries(choices).map(([id,recipe])=>[id,recipe.name]));
+
+    return savePreferences({menu:names},message);
+  }
+
   const meals = day => slots.map((slot,i)=>{
     const id=`${day}-${slot}`;
     const original=menu[i][day%7];
@@ -292,9 +300,7 @@
     editor.innerHTML=content;
     primary.textContent='Apply';
     primary.onclick=()=>{
-      const updates=apply();
-      choices={...choices,...updates};
-      refreshPlan();
+      updateMenu(apply(),'Menu updated');
       back();
     };
     dialog.scrollTop=0;
@@ -362,7 +368,7 @@
   function sheetView(title,content,action='',handler=null){
     detail.innerHTML=`<header><h2 id="detail-title">${title}</h2><button aria-label="Close" id="close-detail">×</button></header><section>${content}</section>${action?`<footer><button class="prep-btn" id="detail-action">${action}</button></footer>`:''}`;
     el('close-detail').onclick=()=>detail.close();
-    if(action) el('detail-action').onclick=()=>{detail.close();handler()};
+    if(action) el('detail-action').onclick=()=>{detail.close();handler?.()};
     if(!detail.open) detail.showModal();
     detail.scrollTop=0;
   }
@@ -396,14 +402,18 @@
     const snackOnly=item.kind==='snack';
     const editable=!item.done && item.id && !active;
     const steps=[item.prep,...item.cook.map(step=>step[1]),item.pack,item.serve];
-    const body=`<img class="dish" alt="${item.name}" src="${item.photo}"><div class="between"><p>${item.time} min · 1 portion</p>${editable?'<button id="swap">Swap meal</button>':''}</div>
+    const scheduled=item.id||snackOnly;
+    const context=scheduled?`${item.slot} · ${item.at} · `:'';
+    const photo=snackOnly?item.photo:feedPhoto(item);
+    const body=`<img class="dish" alt="${item.name}" src="${photo}"><div class="between"><p>${context}${item.time} min · 1 portion</p>${editable?'<button id="swap">Swap meal</button>':''}</div>
       ${item.done?`<h3>Prepared · ${packed[item.id]?.location||'Ready'}</h3><p>${item.serve}</p>`:''}
       ${snackOnly?'':'<div class="recipe-actions"><button id="recipe-feedback">Feedback</button><button id="recipe-amounts">Edit ingredients</button></div><p role="status" id="recipe-status"></p>'}
       <h3>Ingredients</h3>${quantityRows(item.ingredients)}
       <h3>How to make it</h3><ol>${steps.map(step=>`<li>${step}</li>`).join('')}</ol>`;
-    const action=snackOnly?'Done':menuAction();
-    sheetView(item.name,body,action,()=>{if(!snackOnly) showTotals()});
-    if(snackOnly) return;
+    if(snackOnly) return sheetView(item.name,body,'Done');
+
+    if(scheduled) sheetView(item.name,body,menuAction(),showTotals);
+    else sheetView(item.name,body,'Add to menu',()=>pickMeal(source));
     const back=status=>showRecipe(item.id?meals(item.day).find(m=>m.id===item.id):source,status);
     el('recipe-status').textContent=message;
     el('recipe-feedback').onclick=()=>feedback(null,item,back);
@@ -424,24 +434,166 @@
     sheetView('Cooking frequency',`<p>Set the usual interval between prep sessions.</p>${[1,3,7].map(count=>`<button class="choice" value="${count}" aria-pressed="${count===usual}">${frequency[count]}</button>`).join('')}`);
     detail.querySelectorAll('.choice').forEach(button=>button.onclick=()=>{usual=Number(button.value);detail.close();refreshPlan()});
   }
-  function renderToday(){
-    const list=[...meals(0),snack];
-    const item=list[todaySlot];
-    const {pending,label}=session(length);
-    const context=item.done?'Prepared':(todaySlot===1?'Up next':'Today');
-    el('today').innerHTML=`<header><h1>Today</h1>${settings}</header>
-      <div class="slots">${list.map((m,i)=>`<button aria-pressed="${i===todaySlot}"><img src="${m.photo}" alt=""><span>${m.slot}</span></button>`).join('')}</div>
-      <button id="hero"><img src="${item.photo}" alt=""><span><small>${context} · ${item.slot} · ${item.at}</small><strong>${item.name}</strong>${item.time} min · <u>${Object.keys(item.ingredients).length} ingredients ›</u></span></button>
-      <button id="today-swap">${item.done||todaySlot===3||active?'View recipe':'Swap meal'}</button>
-      <button id="today-prep" class="prep-btn">${menuAction()}<small>${active?active.label:label} · ${portions(active?active.pending.length:pending.length)}</small></button>
-      <div class="links"><button id="browse">Browse recipes</button><button id="adjust">${active?'Session options':'Edit menu'}</button></div>`;
-    el('today').querySelectorAll('.slots button').forEach((b,i)=>b.onclick=()=>{todaySlot=i;renderToday()});
-    el('hero').onclick=()=>showRecipe(item);
-    el('today-swap').onclick=()=>item.done||todaySlot===3||active?showRecipe(item):swap(item);
+  const today=el('today');
+  let savedOnly=false;
+  let forYouIndex=0;
+  let noticeTimeout;
+
+  function feedNotice(message,day){
+    const notice=el('feed-notice');
+    clearTimeout(noticeTimeout);
+    notice.textContent=message;
+    if(day!==undefined){
+      const link=document.createElement('button');
+      link.textContent='View plan';
+      link.onclick=()=>{switchTab('Plan');days[day].click();notice.replaceChildren()};
+      notice.append(link);
+    }
+    noticeTimeout=setTimeout(()=>notice.replaceChildren(),5000);
+  }
+
+  function pickMeal(recipe){
+    const locked=m=>m.done||active?.pending.some(item=>item.id===m.id);
+    const available=m=>!locked(m)&&m.recipe!==recipe;
+    const future=days.slice(1).map((_,i)=>meals(i+1));
+    const preferred=menu.findIndex(group=>group.includes(recipe));
+    let target=future.map(row=>row[preferred]).find(available)||future.flat().find(available);
+    if(!target) return sheetView('Menu full','<p>Every remaining meal this week is prepared, in progress or already this recipe. Save it for later or edit your plan.</p>');
+
+    const dates=future.map(row=>{
+      const day=row[0].day;
+
+      return `<button value="${day}" ${row.some(available)?'':'disabled'}>${date(day).replace(' ','<br>')}</button>`;
+    });
+    sheetView('Add to menu',`<div class="picked-recipe"><img alt="" src="${feedPhoto(recipe)}">${recipe.name}</div>
+      <h3>Which day?</h3><div class="menu-days">${dates.join('')}</div>
+      <h3>Which meal?</h3><div class="menu-slots"></div>
+      <p id="replacement" role="status"></p>`, 'Add to menu',()=>{
+      const message=updateMenu({[target.id]:recipe},`Added to ${date(target.day)} · ${target.slot}`);
+      refreshPlan();
+      feedNotice(message,target.day);
+    });
+
+    function selectMeal(item){
+      target=item;
+      detail.querySelectorAll('.menu-slots button').forEach(b=>b.setAttribute('aria-pressed',b.value===item.slot));
+      el('replacement').textContent=`Replaces ${item.name}`;
+      el('detail-action').textContent=`Add to ${date(item.day)} · ${item.slot}`;
+    }
+
+    function selectDay(day){
+      const row=future[day-1];
+      detail.querySelectorAll('.menu-days button').forEach(b=>b.setAttribute('aria-pressed',Number(b.value)===day));
+      const container=detail.querySelector('.menu-slots');
+      container.innerHTML=row.map(m=>{
+        let label=m.name;
+        if(m.recipe===recipe) label='Already on menu';
+        if(locked(m)) label=m.done?'Prepared':'In prep';
+
+        return `<button value="${m.slot}" ${available(m)?'':'disabled'}><span>${m.slot} · ${m.at}<small>${label}</small></span></button>`;
+      }).join('');
+      Array.from(container.children).forEach((b,i)=>b.onclick=()=>selectMeal(row[i]));
+      selectMeal(row.find(m=>m.slot===target.slot&&available(m))||row.find(available));
+    }
+
+    detail.querySelectorAll('.menu-days button').forEach(b=>b.onclick=()=>selectDay(Number(b.value)));
+    selectDay(target.day);
+  }
+
+  // Use the last cooking photo instead of enlarging the tiny plan thumbnails.
+  const feedPhoto=r=>r.photo.endsWith('.webp')?r.photo:`assets/steps/${visuals[r.name].at(-2)}.webp`;
+  const isSaved=r=>preferences[r.name]?.saved===true;
+  const feedRank=r=>{
+    const tag=preferences[r.name]?.tag;
+    if(tag==='Not for me') return 1;
+    if(isSaved(r)||tag==='Loved the taste'||tag==='Cook again') return -1;
+
+    return 0;
+  };
+  const discovery=week.flatMap((_,i)=>[menu[2].at(-1-i),menu[1][(i+2)%7],menu[0][(i+2)%7]])
+    .toSorted((a,b)=>feedRank(a)-feedRank(b));
+
+  function feedMeta(recipe){
+    return `${recipe.time} min · ${Object.keys(personalized(recipe).ingredients).length} ingredients`;
+  }
+
+  function feedCard(recipe,index,count){
+    const {name}=recipe;
+    const saved=isSaved(recipe);
+    const hint=index===0&&count>1?'<span class="swipe-hint">↑ Swipe for more</span>':'';
+
+    return `<section class="feed-recipe" data-recipe="${name}" aria-label="${name}, ${index+1} of ${count}">
+      <img alt="" src="${feedPhoto(recipe)}" ${index>1?'loading="lazy"':''}>
+      <div class="feed-caption"><div><h2>${name}</h2><p>${feedMeta(recipe)}</p></div>
+        <button class="save-recipe" aria-label="Save ${name}" aria-pressed="${saved}"><svg width="30" height="30" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M5 4q0-1 1-1h12q1 0 1 1v17l-7-5-7 5Z"/></svg><span>${saved?'Saved':'Save'}</span></button>
+      </div>
+      <div class="feed-buttons"><button class="add-menu">＋ Add to menu</button><button class="view-recipe">View recipe ›</button></div>${hint}
+    </section>`;
+  }
+
+  function renderFeed(index=0){
+    const feed=el('recipe-feed');
+    const items=savedOnly?discovery.filter(isSaved):discovery;
+    el('for-you').setAttribute('aria-pressed',!savedOnly);
+    el('saved-feed').setAttribute('aria-pressed',savedOnly);
+    if(!items.length){
+      feed.innerHTML='<div class="empty-feed"><h2>No saved recipes yet</h2><p>Tap Save on a recipe to keep it here.</p><button class="prep-btn">Explore recipes</button></div>';
+      feed.querySelector('button').onclick=()=>el('for-you').click();
+      return;
+    }
+
+    feed.innerHTML=items.map((r,i)=>feedCard(r,i,items.length)).join('');
+    feed.scrollTop=index*feed.clientHeight;
+    Array.from(feed.children).forEach((card,i)=>{
+      const recipe=items[i];
+      card.querySelector('.view-recipe').onclick=()=>showRecipe(recipe);
+      card.querySelector('.add-menu').onclick=()=>pickMeal(recipe);
+      const save=card.querySelector('.save-recipe');
+      save.onclick=()=>{
+        const saved=!isSaved(recipe);
+        const message=savePreferences({[recipe.name]:{...preferences[recipe.name],saved}},'');
+        save.setAttribute('aria-pressed',saved);
+        save.querySelector('span').textContent=saved?'Saved':'Save';
+        if(savedOnly) renderFeed(i);
+        if(message) feedNotice(message);
+      };
+    });
+  }
+
+  function initToday(){
+    today.innerHTML=`<header><h1>Today</h1><button id="today-prep"></button><button id="adjust" aria-label="Edit menu">•••</button></header>
+      <div class="slots" role="group" aria-label="Today’s meals"></div>
+      <div class="discovery"><div class="feed-tabs"><button id="for-you">For You</button><button id="saved-feed">Saved</button>
+        <button id="browse" aria-label="Search recipes"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
+        <div id="recipe-feed" tabindex="0" role="region" aria-label="Recipes"></div><div id="feed-notice" role="status"></div>
+      </div>`;
+
+    const feed=el('recipe-feed');
+    el('saved-feed').onclick=()=>{
+      if(!savedOnly) forYouIndex=Math.round(feed.scrollTop/feed.clientHeight);
+      savedOnly=true;
+      renderFeed();
+    };
+    el('for-you').onclick=()=>{
+      const index=savedOnly?forYouIndex:0;
+      savedOnly=false;
+      renderFeed(index);
+    };
     el('today-prep').onclick=showTotals;
-    el('today').querySelector('.settings').onclick=cookingFrequency;
     el('browse').onclick=library;
     el('adjust').onclick=sessionOptions;
+    renderFeed();
+  }
+
+  function renderToday(){
+    if(!el('recipe-feed')) initToday();
+
+    const list=[...meals(0),snack];
+    el('today-prep').textContent=menuAction();
+    el('adjust').setAttribute('aria-label',active?'Session options':'Edit menu');
+    const stories=today.querySelector('.slots');
+    stories.innerHTML=list.map(m=>`<button aria-label="${m.slot} at ${m.at}: ${m.name}"><img src="${m.photo}" alt="">${m.slot}</button>`).join('');
+    Array.from(stories.children).forEach((b,i)=>b.onclick=()=>showRecipe(list[i]));
   }
   const snackRow=document.querySelectorAll('article')[3];
   snackRow.querySelector('a').onclick=e=>{e.preventDefault();showRecipe(snack)};
@@ -697,6 +849,8 @@
       const amounts=edits.length?Object.fromEntries(edits):null;
       const swaps=replacements.length?Object.fromEntries(replacements):null;
       const message=savePreferences({[recipe.name]:{...preferences[recipe.name],amounts,swaps}},amounts||swaps?'Saved for next time':'Original ingredients restored');
+      const meta=today.querySelector(`[data-recipe="${recipe.name}"] .feed-caption p`);
+      if(meta) meta.textContent=feedMeta(recipe);
       if(!active) refreshPlan();
       back?.(message);
     });
@@ -852,13 +1006,15 @@
     if([1,3,7].includes(count)) length=count;
     if(flow==='repeat' && length===1) length=3;
 
-    const today=['today','library','recipe'];
+    const todayFlows=['today','library','recipe','saved','add'];
     const shopping=['shopping','pantry'];
-    if(today.includes(flow)) switchTab('Today');
+    if(todayFlows.includes(flow)) switchTab('Today');
     else if(shopping.includes(flow)) switchTab('Shopping');
     else switchTab('Plan');
 
     switch(flow){
+      case 'saved': return el('saved-feed').click();
+      case 'add': return pickMeal(discovery[0]);
       case 'recipe': return showRecipe(meals(0)[1]);
       case 'library': return library();
       case 'menu': return openMenu();
@@ -868,7 +1024,9 @@
         return el('repeat').click();
       case 'pantry':{
         const {pending}=session(length);
-        return breakdown('Chicken breast',totals(pending)['Chicken breast'],pending);
+        const required=totals(pending);
+        const name=required['Chicken breast']?'Chicken breast':Object.keys(required)[0];
+        return breakdown(name,required[name],pending);
       }
       case 'totals': return showTotals();
       case 'feedback':

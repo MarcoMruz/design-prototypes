@@ -21,7 +21,7 @@
   const amount=(name,n)=>`${n.toLocaleString('en-US')} ${name==='Bread'&&n===1?'slice':units[name]||'g'}`;
   const reheating='Thaw frozen portions in the fridge. Reheat once to 74°C throughout.';
   const chicken='Cook the chicken to 74°C in the thickest piece.';
-  const rice='Rinse the rice. Bring to a boil with water as directed on the pack. Cover and simmer on low for about 10 min, until tender.';
+  const rice='Rinse the rice. Boil with the water listed on the pack. Cover and simmer on low for 10 min or until tender.';
   const pasta='Boil the pasta in water until al dente, following the pack. Drain.';
   const packCold='Keep the wrap and cold toppings separate. Assemble just before eating.';
   const recipe=(ingredients,prep,cook,pack,kind='hot',serve=reheating)=>({ingredients,prep,cook,pack,kind,serve});
@@ -164,7 +164,7 @@
   }
   function preview(count,scroll=0) {
     length=count;
-    dialog.classList.remove('guide');
+    dialog.classList.remove('guide','reel');
     el('prev').hidden=true;
     refreshPlan();
     const {rows,pending,label,minutes}=session(count);
@@ -420,6 +420,7 @@
     return `<div class="grocery" data-name="${name}"><label><input type="checkbox" aria-label="${name}" ${complete?'checked':''} ${stock?'disabled':''}></label><button><span><span>${name}</span>${hint?`<small>${hint}</small>`:''}</span><b>${amount(name,need||bought[name]||n)}</b>›</button></div>`;
   }
   function panel(title,exit,onExit,content,action,next){
+    dialog.classList.remove('reel');
     ['summary','meals','storage','ranges'].forEach(id=>el(id).hidden=true);
     el('prep-heading').textContent=title;
     el('dismiss').textContent=exit;
@@ -475,32 +476,80 @@
     if(item.kind==='wrap'||item.kind==='eggs') return `${place} · filling only`;
     return place;
   }
+  const visuals={
+    'Overnight protein oats':['Mix the oats','mix-oats','jar-oats'],
+    'Egg & spinach toast':['Rinse the spinach','rinse-spinach','wilt-spinach','pack-spinach'],
+    'Oat pancakes':['Blend the batter','blend-batter','cook-pancakes','pack-pancakes'],
+    'Blueberry banana smoothie':['Slice the banana','cut-blueberries','bag-blueberries'],
+    'Breakfast potatoes':['Dice the vegetables','dice-potatoes','roast-potatoes','pack-potatoes'],
+    'Bread omelette':['Dice the filling','dice-pepper','fry-pepper','pack-pepper'],
+    'Pineapple smoothie':['Chop the fruit','cut-pineapple','bag-pineapple'],
+    'Chicken rice bowl':['Slice the chicken','slice-chicken','simmer-rice','sear-chicken','pack-rice'],
+    'Chicken wrap':['Slice the chicken','slice-wrap','cook-wrap','pack-wrap'],
+    'Pesto pasta':['Grate the Parmesan','grate-pesto','boil-pesto','stir-pesto','pack-pesto'],
+    'Chickpea tagine':['Dice the vegetables','prep-tagine','fry-tagine','simmer-tagine','pack-tagine'],
+    'Falafel wrap':['Set aside the wraps','prep-falafel','heat-falafel','pack-falafel'],
+    'Chicken biryani':['Slice the onion','prep-biryani','brown-biryani','fold-biryani','pack-biryani'],
+    'Chicken enchiladas':['Grate the cheddar','prep-enchiladas','cook-enchiladas','bake-enchiladas','pack-enchiladas'],
+    'Beef and broccoli stir-fry':['Cut the broccoli','cut-broccoli','sear-beef','fry-broccoli','pack-beef'],
+    'Thai green curry':['Slice the pepper','slice-curry','simmer-green','pack-green'],
+    'Chicken Alfredo':['Grate the Parmesan','prep-alfredo','boil-alfredo','stir-alfredo','pack-alfredo'],
+    'Vegetable stir-fry':['Slice the vegetables','prep-noodles','fry-noodles','pack-noodles'],
+    'Butter chicken':['Dice the chicken','prep-butter','simmer-butter','pack-butter'],
+    'Shrimp curry':['Dice the onion','dice-onion','stir-shrimp','cook-shrimp','pack-shrimp'],
+    'Teriyaki chicken':['Trim the broccoli','prep-teriyaki','fry-teriyaki','glaze-teriyaki','pack-teriyaki']
+  };
   function buildSteps(groups){
-    const setup={phase:'Set up',title:'Get your kitchen ready',text:'Wash hands and clear a work surface. Set out a clean board for produce, a separate one for raw meat, and a food thermometer. Keep perishables chilled until needed.'};
-    const labels={phase:'Prepare',title:'Label your containers',text:'Set out one container or kit per portion. Write the dish, meal time and date on each. Use shallow boxes for cooked food.'};
+    const setup={phase:'Set up',photo:'setup',title:'Get your kitchen ready',text:'Wash your hands. Set out a thermometer and separate boards for meat and produce. Keep perishables cold.'};
+    const labels={phase:'Prepare',photo:'labels',title:'Label your containers',text:'Use one shallow box per portion. Add the dish, date and meal time to each label.'};
     const steps=groups.flatMap((group,i)=>{
       const item=group[0];
-      const prep={phase:'Prepare',title:'Prepare the ingredients',text:item.prep};
+      const [title,...photos]=visuals[item.name];
+      const prep={phase:'Prepare',title,text:item.prep};
       const cook=item.cook.map(([title,text,timer])=>({phase:'Cook',title,text,timer}));
       const store={phase:'Pack',title:`Pack ${portions(group.length)}`,text:item.pack};
-      return [prep,...cook,store].map(step=>({...step,group,batch:i+1,total:groups.length}));
+      return [prep,...cook,store].map((step,j)=>({...step,photo:photos[j],group,batch:i+1,total:groups.length}));
     });
     return [setup,labels,...steps];
   }
-  function labelsFor(items,includeName=false){
-    return items.map(m=>`<div class="stored"><div>${date(m.day)} · ${m.at} ${m.slot}${includeName?`<strong>${m.name}</strong>`:''}</div><b>${locationFor(m,active.rows[0].day)}</b></div>`).join('');
+  function labelsFor(items){
+    return items.map(m=>`<div class="stored"><div>${date(m.day)} · ${m.at} ${m.slot}<strong>${m.name}</strong></div><b>${locationFor(m,active.rows[0].day)}</b></div>`).join('');
   }
+  const storageAdvice='Refrigerate at 4°C or below within 2 hours, or 1 hour above 32°C. Cool rice within 1 hour. Freeze later portions promptly at −18°C.';
+  const stepPhoto=step=>`assets/steps/${step.photo}.webp`;
+
   function stepContent(step){
     const {group,phase,title,text,timer}=step;
-    const item=group?.[0];
-    const photo=item?`<img src="${item.photo}" class="dish" alt=""><p>Batch ${step.batch} of ${step.total} · ${portions(group.length)}</p><h3>${item.name}</h3>`:'';
-    const scale=group?.length>1?'<p>Use extra pans or cook in rounds if crowded. Check each batch separately.</p>':'';
-    const context=`<div class="between"><span id="phase">${phase}</span><button id="ingredients">Ingredients</button></div><div id="timers"></div>`;
-    const heading=`${context}${photo}<h3 class="instruction">${title}</h3><p class="lead">${text}</p>`;
-    if(!group) return heading+(phase==='Prepare'?labelsFor(active.pending,true):`<h3>${portions(active.pending.length)} · ${active.label}</h3><p>Pack each batch as it’s ready. Refrigerate at 4°C or below within 2 hours, or within 1 hour above 32°C. Cool rice within 1 hour. Freeze later portions promptly at −18°C.</p>`);
-    if(phase==='Pack') return `${heading}<p>${group.length===1?'Label and store this portion now.':`Divide evenly into ${group.length} portions and store as labeled.`}</p>${labelsFor(group)}<h3>When serving</h3><p>${item.serve}</p>`;
-    if(phase==='Prepare') return `${heading}${scale}${quantityRows(totals(group))}`;
-    return `${heading}${timer?`<button id="timer">${timer} min timer</button>`:''}${quantityRows(totals(group))}`;
+    const context=group?group[0].name:`Whole menu · ${portions(active.pending.length)}`;
+    const labels=phase==='Pack'||step.photo==='labels';
+    const destination=phase==='Pack'?Array.from(new Set(group.map(m=>locationFor(m,active.rows[0].day)))).join(' + '):'';
+    return `<img class="step-photo" src="${stepPhoto(step)}" alt="${title} · ${context}" draggable="false">
+      <progress aria-label="Session progress" value="${active.index+1}" max="${active.steps.length}"></progress>
+      <div class="step-tools"><button id="ingredients">Ingredients</button><div id="timers"></div></div>
+      <div class="caption">
+        <div class="step-context"><span id="phase">${phase}</span> · ${context}${group&&phase!=='Pack'?` · ${portions(group.length)}`:''}</div>
+        <h3 class="instruction">${title}</h3><p class="lead">${text}</p>
+        ${timer?`<button id="timer">${timer} min timer</button>`:''}
+        ${labels?`<button id="labels">${destination||'View labels'} ›</button>`:''}
+        ${step.photo==='setup'?'<button id="safety">Storage tips ›</button>':''}
+      </div>`;
+  }
+
+  function stepTools(step){
+    const items=step.group||active.pending;
+    const dish=step.group?.[0];
+    const extra=dish&&items.length>1?'<p>Cook in rounds if crowded. Check each batch separately.</p>':'';
+    const show=(title,body)=>sheetView(title,body,'Back to step',()=>{});
+    const batch=dish?`Batch ${step.batch} of ${step.total} · ${dish.name}`:'Whole menu';
+    el('ingredients').onclick=()=>show('Ingredients',`<p>${batch} · ${portions(items.length)}</p>${quantityRows(totals(items))}${extra}`);
+    if(el('safety')) el('safety').onclick=()=>show('Storage tips',`<p>${storageAdvice}</p>`);
+    if(el('labels')) el('labels').onclick=()=>show('Storage labels',`${labelsFor(items)}<p>${storageAdvice}</p>${dish?`<h3>When serving</h3><p>${dish.serve}</p>`:''}`);
+    if(step.timer) el('timer').onclick=()=>{
+      active={...active,timers:{...active.timers,[active.index]:Date.now()+step.timer*60000}};
+      renderTimers();
+      el('timers').querySelector(`[value="${active.index}"]`).scrollIntoView({block:'nearest',inline:'nearest'});
+    };
+    renderTimers();
   }
   function finishBatch(group){
     const ids=group.map(m=>m.id);
@@ -515,29 +564,46 @@
     const step=active.steps[active.index];
     if(step.phase==='Pack'&&!prepared.includes(step.group[0].id)) finishBatch(step.group);
     active={...active,index:active.index+1};
-    resume();
+    resume('forward');
   }
-  function resume(){
+  function resume(direction){
     const {steps,index,pending}=active;
     const step=steps[index];
     if(!step){
-      panel('Storage check','Pause',()=>dialog.close(),`<h3>${portions(pending.length)} packed</h3><p>Check the labels. Keep fresh toppings separate. Thaw frozen cooked meals in the fridge and reheat once to 74°C.</p>${labelsFor(pending,true)}`,'Finish prep',()=>{
+      panel('Storage check','Pause',()=>dialog.close(),`<img class="dish" src="assets/steps/storage.webp" alt="Closed containers on a fridge shelf"><h3>${portions(pending.length)} packed</h3><p>${storageAdvice} Keep fresh toppings separate. Thaw frozen cooked meals in the fridge and reheat once to 74°C.</p>${labelsFor(pending)}`,'Finish prep',()=>{
         active=null;
         dialog.close();
         refreshPlan();
       });
     }else{
-      panel(`Step ${index+1} of ${steps.length}`,'Pause',()=>dialog.close(),`<progress value="${index+1}" max="${steps.length}"></progress>${stepContent(step)}`,step.phase==='Pack'?'Packed & stored':'Next',advance);
-      el('ingredients').onclick=()=>sheetView('Ingredients',`<p>${step.group?step.group[0].name:'Whole menu'} · ${portions((step.group||pending).length)}</p>${quantityRows(totals(step.group||pending))}`,'Back to step',()=>{});
-      if(step.timer) el('timer').onclick=()=>{
-        active={...active,timers:{...active.timers,[index]:Date.now()+step.timer*60000}};
-        renderTimers();
-      };
-      renderTimers();
+      panel(`Step ${index+1} of ${steps.length}`,'Pause',()=>dialog.close(),stepContent(step),step.phase==='Pack'?'Packed & stored':'Next',advance);
+      dialog.classList.add('reel');
+      editor.dataset.direction=direction==='back'?'back':'forward';
+      stepTools(step);
+      if(steps[index+1]) new Image().src=stepPhoto(steps[index+1]);
     }
     el('prev').hidden=index===0;
-    el('prev').onclick=()=>{active={...active,index:index-1};resume()};
+    el('prev').onclick=()=>{active={...active,index:index-1};resume('back')};
   }
+
+  let swipeStart;
+  editor.addEventListener('pointerdown',event=>{
+    swipeStart=null;
+    if(!dialog.classList.contains('reel')||!event.isPrimary||event.target.closest('button')) return;
+    if(editor.parentElement.scrollHeight>editor.parentElement.clientHeight+1) return;
+    editor.setPointerCapture(event.pointerId);
+    swipeStart=event;
+  });
+  editor.addEventListener('pointerup',event=>{
+    if(swipeStart?.pointerId!==event.pointerId||!active) return;
+    const dy=event.clientY-swipeStart.clientY;
+    const dx=event.clientX-swipeStart.clientX;
+    swipeStart=null;
+    if(Math.abs(dy)<56||Math.abs(dx)>Math.abs(dy)) return;
+    if(dy>0 && active.index>0) return el('prev').click();
+    // Packing deducts groceries, so it needs an explicit tap.
+    if(dy<0 && active.steps[active.index].phase!=='Pack') advance();
+  });
   function renderTimers(){
     if(!active||!el('timers')) return;
     const timers=Object.entries(active.timers);
@@ -545,7 +611,8 @@
     el('timers').innerHTML=timers.map(([id,end])=>{
       const sec=Math.max(0,Math.ceil((end-Date.now())/1000));
       const time=sec?`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`:'Done';
-      return `<button value="${id}">${active.steps[id].title} · ${time} ×</button>`;
+      const title=active.steps[id].title;
+      return `<button value="${id}" aria-label="Dismiss timer: ${title}, ${time}">${title} · ${time} ×</button>`;
     }).join('');
     Array.from(el('timers').children).forEach(button=>button.onclick=()=>{active={...active,timers:without(active.timers,button.value)};renderTimers()});
   }

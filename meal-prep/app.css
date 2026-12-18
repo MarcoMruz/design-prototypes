@@ -99,6 +99,13 @@
   #period{margin-left:auto;color:var(--muted);font-size:14px}
   .shopping-summary{position:sticky;top:0;z-index:1;background:var(--paper);font-size:13px;padding:8px 0;gap:4px;color:var(--muted)}
   #shop-prep{font-size:14px;padding:0 14px}
+  #scan-receipt{display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:600;background:var(--track);width:100%;margin:6px 0;border-radius:12px}
+  #detail #photo{width:100%;margin:18px 0 8px;min-height:52px}
+  #scan-status:not(:empty){padding:8px 0}
+  #detail summary{line-height:46px;cursor:pointer;font-size:15px}
+  #receipt-text{width:100%;padding:12px;border-radius:12px;background:var(--track);color:var(--ink);font:inherit}
+  #detail #bought{width:95px;margin-left:auto}
+  #extra[hidden]{display:none}
   #shopping h2{margin-top:22px;border-bottom:1px solid var(--line);font-size:15px;color:var(--muted);padding-bottom:8px}
   .grocery{gap:0;border-bottom:1px solid var(--line)}
   .grocery label{display:flex;width:44px;min-height:58px;align-items:center;padding-left:6px;cursor:pointer}

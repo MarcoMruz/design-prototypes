@@ -10,13 +10,14 @@
   const times = ['08:00','12:30','19:00'];
   const aisles={
     'Meat & seafood':['Chicken breast','Beef strips','Peeled shrimp'],
-    'Produce':['Broccoli','Blueberries','Banana','Pineapple','Spinach','Potatoes','Bell pepper','Onion','Carrot','Cucumber','Lemon','Lime','Radishes','Lettuce'],
+    'Produce':['Broccoli','Blueberries','Banana','Pineapple','Spinach','Potatoes','Bell pepper','Onion','Carrot','Cucumber','Lemon','Lime','Radishes','Lettuce','Avocado'],
     'Dairy & eggs':['Greek yogurt','Milk','Eggs','Parmesan','Pecorino','Cream','Butter','Cheddar','Gouda'],
     'Bakery':['Bread','Tortilla'],
     'Cupboard':['Basmati rice','Rolled oats','Protein powder','Pasta','Noodles','Chickpeas, drained','Chopped tomatoes','Olive oil','Soy sauce','Green curry paste','Coconut milk','Pesto','Cumin','Biryani spice','Enchilada sauce','Teriyaki sauce','Garam masala','Curry powder','Peanut butter'],
     'Chilled':['Falafel','Hummus','Oat milk','Plain yogurt']
   };
-  const units={Milk:'ml','Oat milk':'ml','Olive oil':'ml','Soy sauce':'ml','Coconut milk':'ml',Cream:'ml','Teriyaki sauce':'ml',Bread:'slices',Tortilla:'pcs',Eggs:'pcs'};
+  const units={Milk:'ml','Oat milk':'ml','Olive oil':'ml','Soy sauce':'ml','Coconut milk':'ml',Cream:'ml','Teriyaki sauce':'ml',Bread:'slices',Tortilla:'pcs',Eggs:'pcs',Avocado:'pcs'};
+  const catalog=Object.fromEntries(Object.values(aisles).flat().map(name=>[name,units[name]||'g']));
   const amount=(name,n)=>`${n.toLocaleString('en-US')} ${name==='Bread'&&n===1?'slice':units[name]||'g'}`;
   const reheating='Thaw frozen portions in the fridge. Reheat once to 74°C throughout.';
   const chicken='Cook the chicken to 74°C in the thickest piece.';
@@ -169,8 +170,14 @@
   let length = 3;
   let prepared = [];
   let active=null;
-  let bought=preferences.bought||{};
-  let home=preferences.home||{};
+  const stockDates=stock=>Object.fromEntries(Object.keys(stock).map(name=>[name,Date.now()]));
+  let purchasedAt=preferences.purchasedAt||stockDates(preferences.bought||{});
+  let homeAt=preferences.homeAt||stockDates(preferences.home||{});
+  let bought=Kitchen.availableStock(preferences.bought||{},purchasedAt);
+  let home=Kitchen.availableStock(preferences.home||{},homeAt);
+  let checked=Kitchen.availableStock(preferences.checked||preferences.bought||{},purchasedAt);
+  const recentChecks=values=>Object.fromEntries(Object.entries(values).filter(([name])=>dayKey(new Date(purchasedAt[name]))===dayKey(new Date())));
+  let spentChecks=preferences.spentChecks||{};
   let packed={};
   let currentTab='Plan';
   const startDate=new Date();
@@ -204,14 +211,44 @@
   }
   let activity=readActivity();
 
+  function saveStock(extra={}){
+    return savePreferences({bought,home,checked,spentChecks,purchasedAt,homeAt,...extra});
+  }
+
+  function spend(ingredients){
+    const result=Kitchen.consume(home,bought,ingredients);
+    const {remaining,used:usedChecks}=Kitchen.spendChecked(checked,result.bought);
+    checked=remaining;
+    spentChecks=totals([{ingredients:spentChecks},{ingredients:usedChecks}]);
+    home=result.home;
+    bought=result.bought;
+
+    return {...result.used,checked:usedChecks,dates:Object.fromEntries(Object.keys(usedChecks).map(name=>[name,purchasedAt[name]]))};
+  }
+
+  function restoreStock(used){
+    if(!used) return;
+
+    const add=(stock,spent,when)=>Kitchen.availableStock(totals([{ingredients:stock},{ingredients:spent}]),when);
+    home=add(home,used.home,homeAt);
+    bought=add(bought,used.bought,purchasedAt);
+    const estimates=Object.fromEntries(Object.entries(used.checked||{}).filter(([key])=>used.dates[key]===purchasedAt[key]));
+    checked=add(checked,estimates,purchasedAt);
+    spentChecks=Kitchen.consume(spentChecks,{},estimates).home;
+  }
+
   function recordPrep(items,undo=false){
     const week=weekKey(new Date());
-    const changes=items.filter(item=>!activity[item.id]).map(item=>{
+    if(undo) restoreStock(activity[items[0].id]?.used);
+    const changes=items.filter(item=>!undo&&!activity[item.id]).map(item=>{
       const {amounts,swaps}=item.edits;
+      const used=spend(item.ingredients);
 
-      return [item.id,{week,name:item.name,amounts,swaps,location:packed[item.id]?.location}];
+      return [item.id,{week,name:item.name,amounts,swaps,used,location:packed[item.id]?.location}];
     });
     activity=undo?without(activity,items[0].id):{...activity,...Object.fromEntries(changes)};
+    saveStock();
+    adaptPlan();
     try{
       localStorage.setItem(activityKey,JSON.stringify(activity));
     }catch{
@@ -239,20 +276,70 @@
     return [key,recipes.find(r=>r.name===name)];
   });
   let choices=Object.fromEntries(savedChoices.filter(([,recipe])=>recipe));
-  if(preferences.firstWeekday===undefined) updateMenu({});
+  let planned={};
+  let reasons={};
+  const horizon=Array.from({length:days.length+2},(_,day)=>slots.map((slot,i)=>({day,i,id:portionKey(day,slot)}))).flat();
+  const byName=name=>recipes.find(recipe=>recipe.name===name);
+  let fixed=Object.fromEntries(horizon.map(({id})=>[id,byName(preferences.fixed?.[id])]).filter(([,recipe])=>recipe));
+
+  const recipeNames=entries=>Object.fromEntries(Object.entries(entries).map(([id,recipe])=>[id,recipe.name]));
+
+  function keepMenu(){
+    if(shortcut) return;
+
+    const items=(active||session(length)).pending;
+    fixed={...fixed,...Object.fromEntries(items.map(item=>[item.id,item.recipe]))};
+    savePreferences({fixed:recipeNames(fixed)});
+  }
+
+  function adaptPlan(){
+    if(shortcut) return;
+
+    const selections=Object.values({...choices,...activity}).slice(-42);
+    const history=selections.reduce((counts,{name})=>({...counts,[name]:(counts[name]||0)+1}),{});
+    const reserved=horizon.filter(({id})=>!activity[id]&&(choices[id]||fixed[id])).map(({id})=>active?.pending.find(m=>m.id===id)||personalized(choices[id]||fixed[id]));
+    const stock=totals([{ingredients:home},{ingredients:bought}]);
+    let surplus=Kitchen.consume(stock,{},totals(reserved)).home;
+    planned={};
+    reasons={};
+
+    horizon.forEach(({day,i,id})=>{
+      if(activity[id]||choices[id]||fixed[id]) return;
+
+      const original=menu[i][(day+menuOffset)%7];
+      const previous=portionKey(day-1,slots[i]);
+      const last=activity[previous]?.name||choices[previous]?.name||fixed[previous]?.name||planned[previous]?.name;
+      const options=[original,...menu[i].filter(r=>r!==original)].filter(r=>r.name!==last);
+      const recent=Array.from({length:6},(_,offset)=>{
+        const key=portionKey(day-offset-1,slots[i]);
+
+        return activity[key]?.name||choices[key]?.name||fixed[key]?.name||planned[key]?.name;
+      });
+      const varied=options.filter(r=>recent.filter(name=>name===r.name).length<2&&preferences[r.name]?.tag!=='Not for me');
+      const candidates=(varied.length?varied:options).map(r=>personalized(r));
+      const pick=Kitchen.rankMeals(candidates,surplus,preferences,history)[0];
+      const ingredient=Object.keys(pick.ingredients).find(key=>surplus[key]);
+      if(pick.name!==original.name){
+        const reason=ingredient?`Uses your ${ingredient.toLowerCase()}`:'Based on your meals';
+        reasons={...reasons,[id]:reason};
+      }
+      planned={...planned,[id]:byName(pick.name)};
+      surplus=Kitchen.consume(surplus,{},pick.ingredients).home;
+    });
+  }
 
   function updateMenu(updates,message){
     choices={...choices,...updates};
-    const names=Object.fromEntries(Object.entries(choices).map(([id,recipe])=>[id,recipe.name]));
+    adaptPlan();
 
-    return savePreferences({menu:names,firstWeekday},message);
+    return savePreferences({menu:recipeNames(choices),firstWeekday},message);
   }
 
   const meals = day => slots.map((slot,i)=>{
     const id=portionKey(day,slot);
     const original=menu[i][(day+menuOffset)%7];
     const current=packed[id]?.meal||active?.pending.find(m=>m.id===id);
-    const recipe=current?.recipe||choices[id]||original;
+    const recipe=current?.recipe||choices[id]||fixed[id]||planned[id]||original;
     const edits=current?.edits||preferences[recipe.name]||{};
     return {...(current||personalized(recipe)),recipe,edits,original,slot,day,id,at:times[i],done:prepared.includes(id)};
   });
@@ -279,7 +366,8 @@
       image.alt=item.name;
       row.querySelector('p').textContent=`${item.at} · ${item.slot}`;
       row.querySelector('h2').textContent=item.name;
-      row.querySelector('p:last-child').textContent=item.done?`Prepared · ${packed[item.id]?.location||'View meal'}`:`View recipe · ${item.time} min`;
+      const hint=reasons[item.id]||'View recipe';
+      row.querySelector('p:last-child').textContent=item.done?`Prepared · ${packed[item.id]?.location||'View meal'}`:`${hint} · ${item.time} min`;
       row.querySelector('a').onclick=event=>{event.preventDefault();showRecipe(item)};
       row.querySelector('button').setAttribute('aria-label',`Options for ${item.slot}: ${item.name}`);
       row.querySelector('button').onclick=()=>{
@@ -297,6 +385,7 @@
         const done=prepared.includes(item.id);
         toggle.textContent=done?'Mark as unprepared':'Mark as prepared';
         toggle.onclick=()=>{
+          keepMenu();
           prepared=done?prepared.filter(id=>id!==item.id):[...prepared,item.id];
           packed=done?without(packed,item.id):{...packed,[item.id]:{meal:item}};
           recordPrep([item],done);
@@ -547,21 +636,117 @@
     detail.querySelectorAll('.choice').forEach(b=>b.onclick=()=>{length=Number(b.value);detail.close();refreshPlan()});
   }
   const remaining=(name,n)=>Math.max(0,n-(home[name]||0)-(bought[name]||0));
+
+  function applyStock(extra){
+    const warning=saveStock(extra);
+    adaptPlan();
+    refreshPlan();
+
+    return warning;
+  }
+
+  function receiptSheet(){
+    sheetView('Scan receipt',`<p>Take a photo or choose one. We’ll add recognized groceries with clear quantities, including extras. The photo stays on this device.</p>
+      <button id="photo" class="prep-btn">Choose receipt photo</button><input id="receipt-file" type="file" accept="image/*" hidden>
+      <p role="status" id="scan-status"></p>
+      <details><summary>Paste receipt text</summary><textarea id="receipt-text" aria-label="Receipt text" rows="4" maxlength="15000" placeholder="Chicken breast 1 kg&#10;Spinach 250 g"></textarea><button class="choice" id="import-text">Add groceries</button></details>`);
+    const input=el('receipt-file');
+    const status=el('scan-status');
+    const photo=el('photo');
+    const paste=el('import-text');
+    const scan=async file=>{
+      photo.disabled=paste.disabled=true;
+      status.textContent='Reading receipt…';
+      try{
+        const text=file?await readPhoto(file):el('receipt-text').value;
+        const {items}=Kitchen.parseReceipt(text,catalog);
+        const normalized=text.toLowerCase().split(SPACE_REGEX).join('');
+        const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normalized));
+        const id=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+        if(!detail.open||!status.isConnected) return;
+        if(!Object.keys(items).length){
+          status.textContent='No clear matches. Use a sharper photo or paste item names with sizes, like “Milk 1 L”.';
+          return;
+        }
+        if(preferences.receipts?.includes(id)){
+          status.textContent='Already added. Your groceries haven’t changed.';
+          return;
+        }
+        addReceipt(items,id);
+      }catch{
+        status.textContent='Couldn’t read this receipt. Check your connection, try another photo or paste the text.';
+      }finally{
+        photo.disabled=paste.disabled=false;
+        input.value='';
+      }
+    };
+    photo.onclick=()=>input.click();
+    input.onchange=()=>{if(input.files[0]) scan(input.files[0])};
+    paste.onclick=()=>scan();
+  }
+
+  const SPACE_REGEX=/\s+/g;
+  async function readPhoto(file){
+    const {default:ocr}=await import('https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.esm.min.js');
+    const worker=await ocr.createWorker('eng');
+    try{
+      await worker.setParameters({tessedit_pageseg_mode:ocr.PSM.SINGLE_BLOCK});
+      const {data}=await worker.recognize(file,{}, {blocks:true});
+
+      return data.blocks.flatMap(block=>block.paragraphs.flatMap(p=>p.lines)).filter(line=>line.confidence>=75).map(line=>line.text).join('\n');
+    }finally{
+      await worker.terminate();
+    }
+  }
+
+  function addReceipt(items,id){
+    const receipts=preferences.receipts||[];
+    const before={bought,checked,spentChecks,purchasedAt,fixed};
+    const required=totals((active||session(length)).pending.filter(m=>!prepared.includes(m.id)));
+    keepMenu();
+    ({bought,checked}=Kitchen.combinePurchases(bought,recentChecks(checked),items,recentChecks(spentChecks)));
+    spentChecks=Object.fromEntries(Object.entries(spentChecks).filter(([name])=>!items[name]));
+    purchasedAt={...purchasedAt,...stockDates(items)};
+    const warning=applyStock({receipts:[...receipts.slice(-99),id]});
+    const rows=Object.entries(items).map(([name,n])=>`<div class="qty"><span>${name}${required[name]?'':'<small>Outside this menu</small>'}</span><b>${amount(name,n)}</b></div>`);
+    sheetView('Groceries added',`<p role="status">${warning||'Only the items below were matched. Extras count toward future menus.'}</p>${rows.join('')}<button class="choice" id="undo-receipt">Undo receipt</button>`,'Done');
+    el('undo-receipt').onclick=()=>{
+      ({bought,checked,spentChecks,purchasedAt,fixed}=before);
+      applyStock({receipts,fixed:recipeNames(fixed)});
+      detail.close();
+    };
+  }
+
   function breakdown(name,n,items){
     const used=items.filter(m=>m.ingredients[name]);
-    const extra=Math.max(0,(home[name]||0)+(bought[name]||0)-n);
     const row=(label,num)=>`<div class="qty"><span>${label}</span><b>${amount(name,num)}</b></div>`;
-    sheetView(name,`${row('Needed for prep',n)}<label class="qty">Already at home<input id="at-home" type="number" min="0" step="1" inputmode="numeric" value="${home[name]||0}"> ${units[name]||'g'}</label>
-      ${row('Bought',bought[name]||0)}<div class="qty"><strong>Still to buy</strong><b id="needed">${amount(name,remaining(name,n))}</b></div>
-      ${extra?row('Left over',extra):''}${used.length?'<h3>Used in</h3>':'<p>Not needed for this menu.</p>'}${used.map(m=>row(`${date(m.day)} · ${m.name}`,m.ingredients[name])).join('')}`,'Save',()=>{
-        home={...home,[name]:Number(el('at-home').value)};
-        savePreferences({home});
-        renderShopping();
+    const input=(label,id,value)=>`<label class="qty">${label}<input id="${id}" type="number" min="0" max="999999" step="1" required inputmode="numeric" value="${value||0}"> ${catalog[name]}</label>`;
+    sheetView(name,`${row('Needed for prep',n)}${input('Already at home','at-home',home[name])}${input('Bought','bought',bought[name])}
+      <div class="qty"><strong>Still to buy</strong><b id="needed"></b></div><div class="qty" id="extra"><span>Left after prep · estimate</span><b></b></div>
+      ${used.length?'<h3>Used in</h3>':'<p>Not needed for this menu.</p>'}${used.map(m=>row(`${date(m.day)} · ${m.name}`,m.ingredients[name])).join('')}`,'Save',()=>{
+        keepMenu();
+        if(el('at-home').valueAsNumber!==(home[name]||0)){
+          home={...home,[name]:el('at-home').valueAsNumber};
+          homeAt={...homeAt,[name]:Date.now()};
+        }
+        if(el('bought').valueAsNumber!==(bought[name]||0)){
+          bought={...bought,[name]:el('bought').valueAsNumber};
+          purchasedAt={...purchasedAt,[name]:Date.now()};
+          checked=without(checked,name);
+          spentChecks=without(spentChecks,name);
+        }
+        applyStock();
       });
-    el('at-home').oninput=e=>{
-      el('detail-action').disabled=!e.target.validity.valid;
-      el('needed').textContent=amount(name,Math.max(0,n-(bought[name]||0)-Number(e.target.value)));
+    const fields=[el('at-home'),el('bought')];
+    const recalculate=()=>{
+      el('detail-action').disabled=fields.some(field=>!field.validity.valid);
+      const balance=fields.reduce((sum,field)=>sum+Number(field.value),0)-n;
+      el('needed').textContent=amount(name,Math.max(0,-balance));
+      el('extra').hidden=balance<=0;
+      el('extra').querySelector('b').textContent=amount(name,balance);
     };
+    fields.forEach(field=>field.oninput=recalculate);
+    recalculate();
   }
   function renderShopping(){
     const {pending,label}=active||session(length);
@@ -571,12 +756,14 @@
       const rows=names.filter(name=>required[name]).map(name=>shoppingRow(name,required[name]));
       return rows.length?`<h2>${category}</h2>${rows.join('')}`:'';
     }).join('');
-    const saved=Object.keys(bought).filter(name=>bought[name]&&!required[name]);
+    const saved=Object.keys(catalog).filter(name=>(bought[name]||home[name])&&!required[name]);
     const left=Object.entries(required).filter(([key,n])=>remaining(key,n)>0).length;
     el('shopping').innerHTML=`<header><h1>Shopping</h1><button id="period">${label} ⌄</button>${profileButton}</header>
       <div class="between shopping-summary"><span>${left?`${left} items left`:'List complete'} · ${portions(items.length)}</span><button class="prep-btn" id="shop-prep">${menuAction()}</button></div>
+      <button id="scan-receipt"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M7 9h10M7 12h10M7 15h6"/></svg>Scan receipt</button>
       ${list||'<p>All meals prepared. Choose another period to shop.</p>'}
-      ${saved.length?`<h2>Bought · outside this menu</h2>${saved.map(name=>shoppingRow(name,0)).join('')}`:''}`;
+      ${saved.length?`<h2>On hand · outside this menu</h2>${saved.map(name=>shoppingRow(name,0)).join('')}`:''}`;
+    el('scan-receipt').onclick=receiptSheet;
     el('period').onclick=active?sessionOptions:shoppingRange;
     el('shop-prep').onclick=showTotals;
     el('shopping').querySelector('.profile-link').onclick=()=>openProfile();
@@ -585,9 +772,18 @@
       const n=required[name]||0;
       row.querySelector('button').onclick=()=>breakdown(name,n,items);
       row.querySelector('input').onchange=e=>{
-        bought=e.target.checked?{...bought,[name]:Math.max(0,n-(home[name]||0))}:without(bought,name);
-        savePreferences({bought});
-        renderShopping();
+        keepMenu();
+        if(e.target.checked){
+          const extra=remaining(name,n);
+          spentChecks=recentChecks(spentChecks);
+          checked={...checked,[name]:(recentChecks(checked)[name]||0)+extra};
+          bought={...bought,[name]:(bought[name]||0)+extra};
+          purchasedAt={...purchasedAt,[name]:Date.now()};
+        }else{
+          bought={...bought,[name]:Math.max(0,bought[name]-checked[name])};
+          checked=without(checked,name);
+        }
+        applyStock();
         el('shopping').querySelector(`[data-name="${name}"] input`)?.focus({preventScroll:true});
       };
     });
@@ -595,9 +791,9 @@
   function shoppingRow(name,n){
     const need=remaining(name,n);
     const complete=need===0;
-    const stock=(home[name]||0)>=n && !bought[name];
-    const hint=stock?'At home':(need&&bought[name]?`${amount(name,bought[name])} bought`:'');
-    return `<div class="grocery" data-name="${name}"><label><input type="checkbox" aria-label="${name}" ${complete?'checked':''} ${stock?'disabled':''}></label><button><span><span>${name}</span>${hint?`<small>${hint}</small>`:''}</span><b>${amount(name,need||bought[name]||n)}</b>›</button></div>`;
+    const stock=(home[name]||0)+(bought[name]||0);
+    const hint=stock&&!checked[name]?`Est. ${amount(name,stock)} on hand`:'';
+    return `<div class="grocery" data-name="${name}"><label><input type="checkbox" aria-label="${name}" ${complete?'checked':''} ${complete&&!checked[name]?'disabled':''}></label><button><span><span>${name}</span>${hint?`<small>${hint}</small>`:''}</span><b>${amount(name,need||n||stock)}</b>›</button></div>`;
   }
   function panel(title,exit,onExit,content,action,next){
     dialog.classList.remove('reel');
@@ -735,7 +931,9 @@
       <label class="feedback-note">Note for next time<textarea maxlength="300" rows="2" placeholder="What would you change?"></textarea></label>
       <p>Saved in this browser. Notes don’t change quantities.</p>`, 'Save feedback',()=>{
       const changes=Object.fromEntries(scopes.map(({key},i)=>[key,drafts[i]]));
+      keepMenu();
       const message=savePreferences(changes,'Feedback saved');
+      adaptPlan();
       back?.(message);
     });
     if(back) el('close-detail').onclick=()=>back();
@@ -786,7 +984,9 @@
       const replacements=fields.filter(({select,name})=>select&&select.value!==name).map(({name,select})=>[name,select.value]);
       const amounts=edits.length?Object.fromEntries(edits):null;
       const swaps=replacements.length?Object.fromEntries(replacements):null;
+      keepMenu();
       const message=savePreferences({[recipe.name]:{...preferences[recipe.name],amounts,swaps}},amounts||swaps?'Saved for next time':'Original ingredients restored');
+      adaptPlan();
       if(!active) refreshPlan();
       back?.(message);
     });
@@ -862,11 +1062,7 @@
     packed={...packed,...Object.fromEntries(group.map(m=>[m.id,{meal:m,location:locationFor(m,active.rows[0].day)}]))};
     if(simulated) return;
 
-    const used=totals(group.filter(item=>!activity[item.id]));
-    const deduct=(stock,other)=>Object.fromEntries(Object.entries(stock).map(([key,n])=>[key,Math.max(0,n-Math.max(0,(used[key]||0)-(other[key]||0)))]));
-    bought=deduct(bought,home);
-    home=deduct(home,{});
-    savePreferences({bought,home});
+    keepMenu();
     recordPrep(group);
   }
   function advance(){
@@ -942,10 +1138,15 @@
     if([1,3,7].includes(count)) length=count;
     if(flow==='repeat' && length===1) length=3;
 
+    spentChecks=recentChecks(spentChecks);
+    saveStock();
+    if(preferences.firstWeekday===undefined) updateMenu({});
+    else adaptPlan();
     if(!shortcut) restorePrep();
-    switchTab(['shopping','pantry'].includes(flow)?'Shopping':'Plan');
+    switchTab(['shopping','pantry','receipt'].includes(flow)?'Shopping':'Plan');
 
     switch(flow){
+      case 'receipt': return receiptSheet();
       case 'profile': return openProfile();
       case 'sample': return openProfile(true);
       case 'recipe': return showRecipe(meals(0)[1]);

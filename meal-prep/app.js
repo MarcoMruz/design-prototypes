@@ -166,6 +166,11 @@
   const editor=el('editor');
   const frequency = {1:'Every day',3:'Every 3 days',7:'Once a week'};
   let usual = [1,3,7].includes(preferences.frequency)?preferences.frequency:3;
+  let household=Household.members(preferences.household);
+  const forHousehold=recipe=>({...recipe,ingredients:Household.scale(recipe.ingredients,household)});
+  const boxes=n=>portions(n*household.length);
+  const HTML_CHARS_REGEX=/[&<>"']/g;
+  const escapeHtml=text=>String(text).replace(HTML_CHARS_REGEX,c=>`&#${c.charCodeAt(0)};`);
   let selected = 0;
   let length = 3;
   let prepared = [];
@@ -196,6 +201,8 @@
   const params=new URLSearchParams(location.search);
   const flow=params.get('flow');
   const shortcut=['cook','pack','storage','feedback','amounts','prep'].includes(flow);
+  let previewExpired=flow==='paywall';
+  const locked=()=>previewExpired||Billing.status(preferences).state==='expired';
   const activityKey='meal-prep:activity:v1';
   let activitySaved=true;
 
@@ -264,7 +271,7 @@
     packed=Object.fromEntries(ready.map(item=>{
       const saved=activity[item.id];
       const recipe=recipes.find(r=>r.name===saved.name);
-      const meal={...item,...personalized(recipe,saved),recipe,edits:saved};
+      const meal={...item,...forHousehold(personalized(recipe,saved)),recipe,edits:saved};
 
       return [item.id,{meal,location:saved.location}];
     }));
@@ -297,7 +304,7 @@
 
     const selections=Object.values({...choices,...activity}).slice(-42);
     const history=selections.reduce((counts,{name})=>({...counts,[name]:(counts[name]||0)+1}),{});
-    const reserved=horizon.filter(({id})=>!activity[id]&&(choices[id]||fixed[id])).map(({id})=>active?.pending.find(m=>m.id===id)||personalized(choices[id]||fixed[id]));
+    const reserved=horizon.filter(({id})=>!activity[id]&&(choices[id]||fixed[id])).map(({id})=>active?.pending.find(m=>m.id===id)||forHousehold(personalized(choices[id]||fixed[id])));
     const stock=totals([{ingredients:home},{ingredients:bought}]);
     let surplus=Kitchen.consume(stock,{},totals(reserved)).home;
     planned={};
@@ -316,7 +323,7 @@
         return activity[key]?.name||choices[key]?.name||fixed[key]?.name||planned[key]?.name;
       });
       const varied=options.filter(r=>recent.filter(name=>name===r.name).length<2&&preferences[r.name]?.tag!=='Not for me');
-      const candidates=(varied.length?varied:options).map(r=>personalized(r));
+      const candidates=(varied.length?varied:options).map(r=>forHousehold(personalized(r)));
       const pick=Kitchen.rankMeals(candidates,surplus,preferences,history)[0];
       const ingredient=Object.keys(pick.ingredients).find(key=>surplus[key]);
       if(pick.name!==original.name){
@@ -341,7 +348,7 @@
     const current=packed[id]?.meal||active?.pending.find(m=>m.id===id);
     const recipe=current?.recipe||choices[id]||fixed[id]||planned[id]||original;
     const edits=current?.edits||preferences[recipe.name]||{};
-    return {...(current||personalized(recipe)),recipe,edits,original,slot,day,id,at:times[i],done:prepared.includes(id)};
+    return {...(current||forHousehold(personalized(recipe))),recipe,edits,original,slot,day,id,at:times[i],done:prepared.includes(id)};
   });
   function session(count) {
     const start = count===7 ? 0 : selected;
@@ -355,7 +362,7 @@
   function refreshPlan() {
     const {pending,label}=session(length);
     const progress=active&&active.index<active.steps.length?`Step ${active.index+1}/${active.steps.length}`:'Storage check';
-    const summary=pending.length?portions(pending.length):'All prepared';
+    const summary=pending.length?boxes(pending.length):'All prepared';
     el('prep-summary').innerHTML=`<strong>${active?.label||label}</strong><span>${active?progress:summary}</span>`;
     el('open-prep').textContent=menuAction();
     el('adjust').textContent=active?'Session options':'Edit menu';
@@ -419,7 +426,7 @@
     el('dismiss').textContent='×';
     el('dismiss').setAttribute('aria-label','Close');
     el('dates').textContent=count===1?'Breakfast, lunch & dinner':label;
-    el('estimate').textContent=pending.length ? `${portions(pending.length)} · ~${duration(minutes)}` : 'All meals prepared';
+    el('estimate').textContent=pending.length ? `${boxes(pending.length)} · ~${duration(minutes)}` : 'All meals prepared';
     el('meals').innerHTML=grouped(rows,item=>item.done
       ? `<div>${mealInfo(item)}<span class="done">Prepared</span></div>`
       : `<button value="${item.id}">${mealInfo(item)}</button>`);
@@ -539,16 +546,86 @@
     profile.innerHTML=`<header><button id="profile-back" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="profile-title" tabindex="-1" autofocus>Profile</h1>${example?'<span>Example history</span>':''}</header>
       <img src="assets/steps/storage.webp" alt="">
       ${count?stats:empty}
-      <button id="frequency">Cooking frequency <span>${frequency[usual]} ›</span></button>
+      <button class="profile-row" id="household">Household <span>${householdSummary()} ›</span></button>
+      <button class="profile-row" id="frequency">Cooking frequency <span>${frequency[usual]} ›</span></button>
+      <button class="profile-row" id="subscription">Subscription <span>${subscriptionSummary()} ›</span></button>
       <small>${example?'Example only. Your own history stays separate.':historyStatus()}</small>`;
     el('profile-back').onclick=()=>profile.close();
     el('frequency').onclick=cookingFrequency;
+    el('household').onclick=()=>householdSheet();
+    el('subscription').onclick=paywall;
     profile.showModal();
     profile.scrollTop=0;
   }
 
   function historyStatus(){
     return activitySaved?'Prep history is saved in this browser.':'Storage unavailable. History is temporary.';
+  }
+
+  function householdSummary(){
+    return household.length===1?'1 person':`${household.length} people`;
+  }
+
+  function subscriptionSummary(){
+    const status=locked()?{state:'expired'}:Billing.status(preferences);
+    if(status.state==='active') return `${Billing.PLANS[status.plan].name} plan`;
+
+    return status.state==='trial'?`Free trial · ${status.daysLeft} ${status.daysLeft===1?'day':'days'} left`:'Trial ended';
+  }
+
+  function refreshProfileRows(){
+    el('household')?.querySelector('span').replaceChildren(`${householdSummary()} ›`);
+    el('subscription')?.querySelector('span').replaceChildren(`${subscriptionSummary()} ›`);
+  }
+
+  function householdSheet(draft=household){
+    const options=(labels,value)=>Object.entries(labels).map(([key,label])=>`<option value="${key}" ${key===value?'selected':''}>${label}</option>`).join('');
+    const people=draft.map((person,i)=>`<fieldset class="person"><legend>Person ${i+1}</legend>
+      <label class="feedback-note">Name<input name="name" maxlength="20" autocomplete="off" value="${escapeHtml(person.name)}"></label>
+      <label class="feedback-note">Portion size for<select name="sex">${options(Household.SEXES,person.sex)}</select></label>
+      <label class="feedback-note">Goal<select name="goal">${options(Household.GOALS,person.goal)}</select></label>
+      ${draft.length>1?`<button class="choice remove-person" value="${i}">Remove ${escapeHtml(person.name)||'person'}</button>`:''}</fieldset>`);
+    const read=()=>Array.from(detail.querySelectorAll('.person'),field=>({
+      name:field.querySelector('[name=name]').value,
+      sex:field.querySelector('[name=sex]').value,
+      goal:field.querySelector('[name=goal]').value
+    }));
+    sheetView('Household',`<p>Everyone eats the same dishes. Each person gets a portion sized for their goal, and the shopping list covers all of them.</p>
+      ${people.join('')}${draft.length<Household.MAX_MEMBERS?'<button class="choice" id="add-person">Add person</button>':''}
+      <p>Meals you’ve already packed stay as they are.</p>`,'Save',()=>{
+        household=Household.members(read());
+        savePreferences({household});
+        adaptPlan();
+        refreshPlan();
+        refreshProfileRows();
+      });
+    el('add-person')?.addEventListener('click',()=>householdSheet([...read(),{name:'',sex:'woman',goal:'maintain'}]));
+    detail.querySelectorAll('.remove-person').forEach(button=>button.onclick=()=>householdSheet(read().filter((_,i)=>i!==Number(button.value))));
+  }
+
+  function paywall(){
+    const status=locked()?{state:'expired'}:Billing.status(preferences);
+    const store=android?'Google Play':'the App Store';
+    const intro={
+      expired:'Your free trial has ended. Packed meals, recipes and your shopping list stay available.',
+      trial:`${status.daysLeft} ${status.daysLeft===1?'day':'days'} left in your free trial. No payment until it ends.`,
+      active:`You’re on the ${Billing.PLANS[status.plan]?.name.toLowerCase()} plan.`
+    }[status.state];
+    const plans=Object.entries(Billing.PLANS).map(([id,plan],i)=>`<button class="choice" value="${id}" aria-pressed="${i===0}"><span><strong>${plan.name} · ${plan.price}</strong><small>${plan.detail}</small></span></button>`).join('');
+    let choice=Object.keys(Billing.PLANS)[0];
+    sheetView(status.state==='expired'?'Keep meal prep on autopilot':'Subscription',`<p>${intro}</p>
+      <ul class="benefits"><li>Portions sized for everyone at home</li><li>A shopping list that updates itself</li><li>One guided session from prep to fridge</li></ul>
+      ${status.state==='active'?'':plans}
+      <p>One subscription covers your whole household. Sample prices. Cancel anytime in ${store}.</p>`,status.state==='active'?'Done':'Subscribe',()=>{
+        if(status.state==='active') return;
+        previewExpired=false;
+        savePreferences({plan:choice});
+        refreshProfileRows();
+      });
+    detail.querySelectorAll('button.choice').forEach(button=>button.onclick=()=>{
+      choice=button.value;
+      detail.querySelectorAll('button.choice').forEach(b=>b.setAttribute('aria-pressed',b===button));
+    });
   }
 
   function cookingFrequency(){
@@ -599,10 +676,10 @@
     const steps=[item.prep,...item.cook.map(step=>step[1]),item.pack,item.serve];
     const context=`${item.slot} · ${item.at} · `;
     const photo=recipePhoto(item);
-    const body=`<img class="dish" alt="${item.name}" src="${photo}"><div class="between"><p>${context}${item.time} min · 1 portion</p>${editable?'<button id="swap">Swap meal</button>':''}</div>
+    const body=`<img class="dish" alt="${item.name}" src="${photo}"><div class="between"><p>${context}${item.time} min · ${boxes(1)}</p>${editable?'<button id="swap">Swap meal</button>':''}</div>
       ${item.done?`<h3>Prepared · ${packed[item.id]?.location||'Ready'}</h3><p>${item.serve}</p>`:''}
       ${snackOnly?'':'<div class="recipe-actions"><button id="recipe-feedback">Feedback</button><button id="recipe-amounts">Edit ingredients</button></div><p role="status" id="recipe-status"></p>'}
-      <h3>Ingredients</h3>${quantityRows(item.ingredients)}
+      <h3>Ingredients</h3>${quantityRows(item.ingredients)}${perPerson(item)}
       <h3>How to make it</h3><ol>${steps.map(step=>`<li>${step}</li>`).join('')}</ol>`;
     if(snackOnly) return sheetView(item.name,body,'Done');
 
@@ -612,6 +689,14 @@
     el('recipe-feedback').onclick=()=>feedback(null,item,back);
     el('recipe-amounts').onclick=()=>adjustAmounts(item.recipe,back);
     if(editable) el('swap').onclick=()=>{detail.close();swap(item)};
+  }
+  function perPerson(item){
+    if(household.length<2||!item.recipe) return '';
+
+    const base=personalized(item.recipe,item.edits).ingredients;
+    const rows=Household.shares(base,household).map(({person,ingredients})=>`<h4>${escapeHtml(person.name)} · ${Household.GOALS[person.goal]}</h4>${quantityRows(ingredients)}`);
+
+    return `<details><summary>Portion per person</summary>${rows.join('')}</details>`;
   }
   function menuAction(){
     if(active) return 'Resume prep';
@@ -756,18 +841,23 @@
       const rows=names.filter(name=>required[name]).map(name=>shoppingRow(name,required[name]));
       return rows.length?`<h2>${category}</h2>${rows.join('')}`:'';
     }).join('');
-    const saved=Object.keys(catalog).filter(name=>(bought[name]||home[name])&&!required[name]);
-    const left=Object.entries(required).filter(([key,n])=>remaining(key,n)>0).length;
+    const ticked=new Set(extras().filter(item=>item.checked).map(item=>item.name));
+    const saved=Object.keys(catalog).filter(name=>(bought[name]||home[name])&&!required[name]&&!ticked.has(name));
+    const left=Object.entries(required).filter(([key,n])=>remaining(key,n)>0).length+extras().filter(item=>!item.checked).length;
     el('shopping').innerHTML=`<header><h1>Shopping</h1><button id="period">${label} ⌄</button>${profileButton}</header>
-      <div class="between shopping-summary"><span>${left?`${left} items left`:'List complete'} · ${portions(items.length)}</span><button class="prep-btn" id="shop-prep">${menuAction()}</button></div>
+      <div class="between shopping-summary"><span>${left?`${left} items left`:'List complete'} · ${boxes(items.length)}</span><button class="prep-btn" id="shop-prep">${menuAction()}</button></div>
       <button id="scan-receipt"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M7 9h10M7 12h10M7 15h6"/></svg>Scan receipt</button>
       ${list||'<p>All meals prepared. Choose another period to shop.</p>'}
-      ${saved.length?`<h2>On hand · outside this menu</h2>${saved.map(name=>shoppingRow(name,0)).join('')}`:''}`;
+      ${saved.length?`<h2>On hand · outside this menu</h2>${saved.map(name=>shoppingRow(name,0)).join('')}`:''}
+      <h2>Your extras</h2>${extras().map(extraRow).join('')}<button id="add-extra">+ Add an item</button>`;
+    el('add-extra').onclick=extraSheet;
+    el('shopping').querySelectorAll('.extra input').forEach(box=>box.onchange=()=>toggleExtra(Number(box.dataset.index),box.checked));
+    el('shopping').querySelectorAll('.remove-extra').forEach(button=>button.onclick=()=>removeExtra(Number(button.dataset.index)));
     el('scan-receipt').onclick=receiptSheet;
     el('period').onclick=active?sessionOptions:shoppingRange;
     el('shop-prep').onclick=showTotals;
     el('shopping').querySelector('.profile-link').onclick=()=>openProfile();
-    el('shopping').querySelectorAll('.grocery').forEach(row=>{
+    el('shopping').querySelectorAll('.grocery:not(.extra)').forEach(row=>{
       const name=row.dataset.name;
       const n=required[name]||0;
       row.querySelector('button').onclick=()=>breakdown(name,n,items);
@@ -788,6 +878,50 @@
       };
     });
   }
+  const extras=()=>Array.isArray(preferences.extras)?preferences.extras.filter(item=>item&&typeof item.name==='string'):[];
+
+  function extraRow(item,i){
+    const stocked=catalog[item.name]&&Number.isInteger(item.amount);
+    const note=item.checked?'added to your kitchen':'counts as at home once ticked';
+    const hint=stocked?`<small>${amount(item.name,item.amount)} · ${note}</small>`:'';
+
+    return `<div class="grocery extra"><label><input type="checkbox" data-index="${i}" aria-label="${escapeHtml(item.name)}" ${item.checked?'checked':''}></label><span class="extra-name"><span>${escapeHtml(item.name)}</span>${hint}</span><button class="remove-extra" data-index="${i}" aria-label="Remove ${escapeHtml(item.name)}">×</button></div>`;
+  }
+
+  function saveExtras(list){
+    applyStock({extras:list});
+  }
+
+  function toggleExtra(index,isChecked){
+    const item=extras()[index];
+    if(catalog[item.name]&&Number.isInteger(item.amount)){
+      const change=isChecked?item.amount:-item.amount;
+      bought={...bought,[item.name]:Math.max(0,(bought[item.name]||0)+change)};
+      purchasedAt={...purchasedAt,[item.name]:Date.now()};
+    }
+    saveExtras(extras().map((entry,i)=>i===index?{...entry,checked:isChecked}:entry));
+  }
+
+  function removeExtra(index){
+    saveExtras(extras().filter((_,i)=>i!==index));
+  }
+
+  function extraSheet(){
+    sheetView('Add an item',`<p>Snacks, coffee or anything else you need. Add a size, like “Banana 3 pcs”, and we’ll count it as at home once you tick it.</p>
+      <label class="feedback-note">Item<input id="extra-name" maxlength="40" autocomplete="off" list="catalog-names" placeholder="Dark chocolate"></label>
+      <datalist id="catalog-names">${Object.keys(catalog).map(name=>`<option value="${name}">`).join('')}</datalist>`,'Add',()=>{
+        const text=el('extra-name').value.trim();
+        const matches=Object.entries(Kitchen.parseReceipt(text,catalog).items);
+        const item=matches.length===1?{name:matches[0][0],amount:matches[0][1]}:{name:text};
+        saveExtras([...extras(),{...item,checked:false}]);
+      });
+    const input=el('extra-name');
+    const action=el('detail-action');
+    action.disabled=true;
+    input.oninput=()=>action.disabled=!input.value.trim();
+    input.focus();
+  }
+
   function shoppingRow(name,n){
     const need=remaining(name,n);
     const complete=need===0;
@@ -817,12 +951,13 @@
   }
   function showTotals(){
     if(active) return resume();
+    if(locked()) return paywall();
     const data=session(length);
     const {pending,label,minutes}=data;
     if(!pending.length) return openMenu();
     const ingredients=totals(pending);
     const groups=batches(pending);
-    panel('Whole menu','Menu',openMenu,`<p>${label} · ${portions(pending.length)} · ~${duration(minutes)}</p>
+    panel('Whole menu','Menu',openMenu,`<p>${label} · ${boxes(pending.length)} · ~${duration(minutes)}</p>
       <div class="strip">${groups.slice(0,3).map(([m])=>`<img alt="${m.name}" src="${m.photo}">`).join('')}</div>
       <h3>Gather your ingredients</h3><p>Totals for ${groups.length} ${groups.length===1?'dish':'dishes'}. Prep, cook and pack each batch before moving on.</p>
       ${quantityRows(ingredients)}<p>Sample quantities and times. Use packet directions and check doneness as you cook.</p>`, 'Start prep',()=>{
@@ -883,13 +1018,13 @@
       const [title,...photos]=visuals[item.name];
       const prep={phase:'Prepare',title:item.prepTitle||title,text:item.prep};
       const cook=item.cook.map(([title,text,timer])=>({phase:'Cook',title,text,timer}));
-      const store={phase:'Pack',title:`Pack ${portions(group.length)}`,text:item.pack};
+      const store={phase:'Pack',title:`Pack ${boxes(group.length)}`,text:item.pack};
       return [prep,...cook,store].map((step,j)=>({...step,photo:photos[j],group,batch:i+1,total:groups.length}));
     });
     return [setup,labels,...steps];
   }
   function labelsFor(items){
-    return items.map(m=>`<div class="stored"><div>${date(m.day)} · ${m.at} ${m.slot}<strong>${m.name}</strong></div><b>${locationFor(m,active.rows[0].day)}</b></div>`).join('');
+    return items.map(m=>`<div class="stored"><div>${date(m.day)} · ${m.at} ${m.slot}<strong>${m.name}</strong></div><b>${locationFor(m,active.rows[0].day)}</b></div>${household.length>1?`<small class="label-people">${household.map(p=>escapeHtml(p.name)).join(' · ')}</small>`:''}`).join('');
   }
   const storageAdvice='Refrigerate at 4°C or below within 2 hours, or 1 hour above 32°C. Cool rice within 1 hour. Freeze later portions promptly at −18°C.';
   const stepPhoto=step=>`assets/steps/${step.photo}.webp`;
@@ -1016,7 +1151,7 @@
 
   function stepContent(step){
     const {group,phase,title,text,timer}=step;
-    const context=group?group[0].name:`Whole menu · ${portions(active.pending.length)}`;
+    const context=group?group[0].name:`Whole menu · ${boxes(active.pending.length)}`;
     const labels=phase==='Pack'||step.photo==='labels';
     const destination=phase==='Pack'?Array.from(new Set(group.map(m=>locationFor(m,active.rows[0].day)))).join(' + '):'';
     return `<img class="step-photo" src="${stepPhoto(step)}" alt="${title} · ${context}" draggable="false">
@@ -1024,7 +1159,7 @@
       <div class="step-tools"><button id="ingredients">Ingredients</button><div id="timers"></div></div>
       ${stepActions(step)}
       <div class="caption">
-        <div class="step-context"><span id="phase">${phase}</span> · ${context}${group&&phase!=='Pack'?` · ${portions(group.length)}`:''}</div>
+        <div class="step-context"><span id="phase">${phase}</span> · ${context}${group&&phase!=='Pack'?` · ${boxes(group.length)}`:''}</div>
         <h3 class="instruction">${title}</h3><p class="lead">${text}</p>
         ${timer?`<button id="timer">${timer} min timer</button>`:''}
         ${labels?`<button id="labels">${destination||'View labels'} ›</button>`:''}
@@ -1046,7 +1181,7 @@
     const extra=dish&&items.length>1?'<p>Cook in rounds if crowded. Check each batch separately.</p>':'';
     const show=(title,body)=>sheetView(title,body,'Back to step',()=>{});
     const batch=dish?`Batch ${step.batch} of ${step.total} · ${dish.name}`:'Whole menu';
-    el('ingredients').onclick=()=>show('Ingredients',`<p>${batch} · ${portions(items.length)}</p>${quantityRows(totals(items))}${extra}`);
+    el('ingredients').onclick=()=>show('Ingredients',`<p>${batch} · ${boxes(items.length)}</p>${quantityRows(totals(items))}${extra}`);
     if(el('safety')) el('safety').onclick=()=>show('Storage tips',`<p>${storageAdvice}</p>`);
     if(el('labels')) el('labels').onclick=()=>show('Storage labels',`${labelsFor(items)}<p>${storageAdvice}</p>${dish?`<h3>When serving</h3><p>${dish.serve}</p>`:''}`);
     if(step.timer) el('timer').onclick=()=>{
@@ -1075,7 +1210,7 @@
     const {steps,index,pending}=active;
     const step=steps[index];
     if(!step){
-      panel('Storage check','Pause',()=>dialog.close(),`<img class="dish" src="assets/steps/storage.webp" alt="Closed containers on a fridge shelf"><h3>${portions(pending.length)} packed</h3><p>${storageAdvice} Keep fresh toppings separate. Thaw frozen cooked meals in the fridge and reheat once to 74°C.</p>${labelsFor(pending)}`,'Finish prep',()=>{
+      panel('Storage check','Pause',()=>dialog.close(),`<img class="dish" src="assets/steps/storage.webp" alt="Closed containers on a fridge shelf"><h3>${boxes(pending.length)} packed</h3><p>${storageAdvice} Keep fresh toppings separate. Thaw frozen cooked meals in the fridge and reheat once to 74°C.</p>${labelsFor(pending)}`,'Finish prep',()=>{
         active=null;
         dialog.close();
         refreshPlan();
@@ -1134,6 +1269,7 @@
   el('open-prep').onclick=showTotals;
   Array.from(ranges.children).forEach(button=>button.onclick=()=>preview(Number(button.value)));
   function openFlow(){
+    if(!preferences.trialStart) savePreferences({trialStart:Date.now()});
     const count=Number(params.get('days'));
     if([1,3,7].includes(count)) length=count;
     if(flow==='repeat' && length===1) length=3;
@@ -1143,9 +1279,17 @@
     if(preferences.firstWeekday===undefined) updateMenu({});
     else adaptPlan();
     if(!shortcut) restorePrep();
-    switchTab(['shopping','pantry','receipt'].includes(flow)?'Shopping':'Plan');
+    switchTab(['shopping','pantry','receipt','extras'].includes(flow)?'Shopping':'Plan');
 
     switch(flow){
+      case 'household':
+        openProfile();
+        return householdSheet();
+      case 'trial':
+        openProfile();
+        return paywall();
+      case 'paywall': return showTotals();
+      case 'extras': return extraSheet();
       case 'receipt': return receiptSheet();
       case 'profile': return openProfile();
       case 'sample': return openProfile(true);

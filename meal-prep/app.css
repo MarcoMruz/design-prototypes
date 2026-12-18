@@ -81,14 +81,14 @@
   #profile h2{font-size:clamp(25px,7.6vw,34px);line-height:1.15;letter-spacing:-.04em;font-weight:650;margin:24px 0 6px}
   #profile p,#profile h3,#profile small,#profile span:not(#meal-count){color:var(--muted)}
   #profile p{font-size:16px;line-height:1.5;margin-bottom:24px}
-  #profile section,#frequency{border-block:1px solid var(--line);padding:20px 0;margin-bottom:22px}
+  #profile section,.profile-row{border-block:1px solid var(--line);padding:20px 0;margin-bottom:22px}
   #profile h3{font-size:14px;margin-bottom:4px}
   #profile strong{font-size:19px;font-weight:600}
-  #frequency{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;font-size:15px;font-weight:550;text-align:left}
-  #frequency span{font-weight:450;text-align:right}
-  #profile section+#frequency{border-top:none;margin-top:-22px}
+  .profile-row{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;font-size:15px;font-weight:550;text-align:left}
+  .profile-row span{font-weight:450;text-align:right}
+  #profile section+.profile-row,.profile-row+.profile-row{border-top:none;margin-top:-22px}
   #profile small,#profile header span{font-size:13px;margin-left:auto}
-  @media(max-width:365px){#prep-summary,#prep-row span{font-size:12px}main.flex-1 article,main.flex-1 article a{gap:9px}#profile{padding-inline:16px}#frequency{font-size:14px}}
+  @media(max-width:365px){#prep-summary,#prep-row span{font-size:12px}main.flex-1 article,main.flex-1 article a{gap:9px}#profile{padding-inline:16px}.profile-row{font-size:14px}}
   nav[aria-label=Primary] a .material-symbols-outlined{font-variation-settings:'FILL' 0!important}
   nav[aria-label=Primary] a[aria-current] .material-symbols-outlined{font-variation-settings:'FILL' 1!important}
   .tab{width:100%;max-width:576px;margin:auto;padding:4px 16px 86px;flex:1;color:var(--ink)}
@@ -246,3 +246,16 @@
   #prep.reel #editor{touch-action:auto}
   #prep.reel #editor::before{background:#100e0b99}
 }
+
+.extra-name{flex:1;font-size:17px;padding:10px 0}
+.extra-name small{display:block}
+.grocery .remove-extra{flex:0 0 48px;min-height:58px;text-align:center;font-size:22px}
+#add-extra{width:100%;min-height:52px;text-align:left;font-size:16px;font-weight:600;border-bottom:1px solid var(--line)}
+.person{border:0;border-bottom:1px solid var(--line);padding:6px 0 14px;margin:0 0 6px}
+.person legend{font-size:13px;color:var(--muted);padding:10px 0 0}
+#detail input:not([type]),#detail .person input{font:inherit;color:var(--ink);background-color:var(--track);border:0;border-radius:12px;padding:12px;width:100%;margin:7px 0;font-size:16px;font-weight:400}
+#detail h4{font-size:14px;margin:14px 0 2px;color:var(--muted)}
+#detail .choice small{display:block;font-size:13px;color:var(--muted)}
+.benefits{margin:0 0 16px 18px;list-style:disc;line-height:1.7}
+.label-people{display:block;font-size:12px;color:var(--muted);margin:-6px 0 8px}
+.extra:has(:checked) .extra-name>span{text-decoration:line-through;color:var(--muted)}

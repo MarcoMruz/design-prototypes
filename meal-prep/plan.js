@@ -19,25 +19,6 @@ const dayButtons = document.querySelectorAll('.day-btn');
     const sheetTitle = document.getElementById('sheet-title');
     const sheetBody = document.getElementById('sheet-body');
 
-    function openSheet(type) {
-      if (type === 'plans-sheet') {
-        sheetTitle.textContent = 'Plans changed?';
-        sheetBody.innerHTML = `
-          <button type="button" onclick="closeSheet()" class="w-full min-h-[48px] py-3 text-left text-base text-on-surface hover:text-primary">Eating out tonight</button>
-          <button type="button" onclick="closeSheet()" class="w-full min-h-[48px] py-3 text-left text-base text-on-surface hover:text-primary">Skip next prep</button>
-          <button type="button" onclick="closeSheet()" class="w-full min-h-[48px] py-3 text-left text-base text-on-surface hover:text-primary">Adjust portions</button>
-        `;
-      } else if (type === 'frequency-sheet') {
-        sheetTitle.textContent = 'Cooking frequency';
-        sheetBody.innerHTML = `
-          <button type="button" onclick="closeSheet()" class="w-full min-h-[48px] py-3 text-left text-base text-on-surface hover:text-primary">Every day</button>
-          <button type="button" onclick="closeSheet()" class="w-full min-h-[48px] py-3 text-left text-base text-primary font-medium">Every 3 days</button>
-          <button type="button" onclick="closeSheet()" class="w-full min-h-[48px] py-3 text-left text-base text-on-surface hover:text-primary">Once a week</button>
-        `;
-      }
-      showSheet();
-    }
-
     function openMealMenu(mealName) {
       sheetTitle.textContent = mealName;
       sheetBody.innerHTML = `

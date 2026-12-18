@@ -8,7 +8,6 @@
   const [oats,bowl,beef] = mealRows.map(row=>row.querySelector('img').src);
   const slots = ['Breakfast','Lunch','Dinner'];
   const times = ['08:00','12:30','19:00'];
-  const week = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
   const aisles={
     'Meat & seafood':['Chicken breast','Beef strips','Peeled shrimp'],
     'Produce':['Broccoli','Blueberries','Banana','Pineapple','Spinach','Potatoes','Bell pepper','Onion','Carrot','Cucumber','Lemon','Lime','Radishes','Lettuce'],
@@ -120,9 +119,7 @@
     return message;
   }
 
-  function ingredientEdits(recipe){
-    const saved=preferences[recipe.name];
-
+  function ingredientEdits(recipe,saved=preferences[recipe.name]){
     return Object.entries(recipe.ingredients).map(([name,original])=>{
       const value=saved?.amounts?.[name];
       const swap=saved?.swaps?.[name];
@@ -133,11 +130,10 @@
     });
   }
 
-  function personalized(recipe){
-    const saved=preferences[recipe.name];
+  function personalized(recipe,saved=preferences[recipe.name]){
     if(!saved?.amounts&&!saved?.swaps) return recipe;
 
-    const edits=ingredientEdits(recipe).filter(edit=>edit.choice!=='Remove');
+    const edits=ingredientEdits(recipe,saved).filter(edit=>edit.choice!=='Remove');
     const ingredients=Object.fromEntries(edits.map(({choice,quantity})=>[choice,quantity]));
     if(!saved.swaps) return {...recipe,ingredients};
 
@@ -168,32 +164,97 @@
   }
   const editor=el('editor');
   const frequency = {1:'Every day',3:'Every 3 days',7:'Once a week'};
-  let usual = 3;
+  let usual = [1,3,7].includes(preferences.frequency)?preferences.frequency:3;
   let selected = 0;
-  let length = usual;
+  let length = 3;
   let prepared = [];
   let active=null;
-  let bought={};
-  let home={};
+  let bought=preferences.bought||{};
+  let home=preferences.home||{};
   let packed={};
   let currentTab='Plan';
-  const date = i => `${days[i%7].dataset.day.split(' ')[0]} ${14+i}`;
-  const savedChoices=Object.entries(preferences.menu||{}).map(([id,name])=>[id,recipes.find(r=>r.name===name)]);
+  const startDate=new Date();
+  const calendarDay=(offset,origin=startDate)=>new Date(origin.getFullYear(),origin.getMonth(),origin.getDate()+offset,12);
+  const dayKey=day=>[day.getFullYear(),day.getMonth()+1,day.getDate()].join('-');
+  const weekKey=day=>dayKey(calendarDay(-((day.getDay()+6)%7),day));
+  const date=i=>{
+    const day=calendarDay(i);
+
+    return `${day.toLocaleDateString('en-GB',{weekday:'short'})} ${day.getDate()}`;
+  };
+  const fullDate=i=>calendarDay(i).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
+  const portionKey=(day,slot)=>`${dayKey(calendarDay(day))}-${slot}`;
+  const firstWeekday=preferences.firstWeekday??startDate.getDay();
+  const menuOffset=(startDate.getDay()-firstWeekday+7)%7;
+  const params=new URLSearchParams(location.search);
+  const flow=params.get('flow');
+  const shortcut=['cook','pack','storage','feedback','amounts','prep'].includes(flow);
+  const activityKey='meal-prep:activity:v1';
+  let activitySaved=true;
+
+  function readActivity(){
+    try{
+      const entries=Object.entries(JSON.parse(localStorage.getItem(activityKey))||{});
+
+      return Object.fromEntries(entries.filter(([,entry])=>entry && typeof entry.week==='string' && recipes.some(recipe=>recipe.name===entry.name)));
+    }catch{
+      activitySaved=false;
+      return {};
+    }
+  }
+  let activity=readActivity();
+
+  function recordPrep(items,undo=false){
+    const week=weekKey(new Date());
+    const changes=items.filter(item=>!activity[item.id]).map(item=>{
+      const {amounts,swaps}=item.edits;
+
+      return [item.id,{week,name:item.name,amounts,swaps,location:packed[item.id]?.location}];
+    });
+    activity=undo?without(activity,items[0].id):{...activity,...Object.fromEntries(changes)};
+    try{
+      localStorage.setItem(activityKey,JSON.stringify(activity));
+    }catch{
+      activitySaved=false;
+    }
+  }
+
+  function restorePrep(){
+    // A three-day session can start on the last visible day.
+    const planned=Array.from({length:days.length+2},(_,day)=>meals(day)).flat();
+    const ready=planned.filter(item=>activity[item.id]);
+    prepared=ready.map(item=>item.id);
+    packed=Object.fromEntries(ready.map(item=>{
+      const saved=activity[item.id];
+      const recipe=recipes.find(r=>r.name===saved.name);
+      const meal={...item,...personalized(recipe,saved),recipe,edits:saved};
+
+      return [item.id,{meal,location:saved.location}];
+    }));
+  }
+  const savedChoices=Object.entries(preferences.menu||{}).map(([id,name])=>{
+    const [day,slot]=id.split('-');
+    const key=slots.includes(slot)?portionKey(Number(day),slot):id;
+
+    return [key,recipes.find(r=>r.name===name)];
+  });
   let choices=Object.fromEntries(savedChoices.filter(([,recipe])=>recipe));
+  if(preferences.firstWeekday===undefined) updateMenu({});
 
   function updateMenu(updates,message){
     choices={...choices,...updates};
     const names=Object.fromEntries(Object.entries(choices).map(([id,recipe])=>[id,recipe.name]));
 
-    return savePreferences({menu:names},message);
+    return savePreferences({menu:names,firstWeekday},message);
   }
 
   const meals = day => slots.map((slot,i)=>{
-    const id=`${day}-${slot}`;
-    const original=menu[i][day%7];
-    const recipe=choices[id] || original;
+    const id=portionKey(day,slot);
+    const original=menu[i][(day+menuOffset)%7];
     const current=packed[id]?.meal||active?.pending.find(m=>m.id===id);
-    return {...(current||personalized(recipe)),recipe,original,slot,day,id,at:times[i],done:prepared.includes(id)};
+    const recipe=current?.recipe||choices[id]||original;
+    const edits=current?.edits||preferences[recipe.name]||{};
+    return {...(current||personalized(recipe)),recipe,edits,original,slot,day,id,at:times[i],done:prepared.includes(id)};
   });
   function session(count) {
     const start = count===7 ? 0 : selected;
@@ -205,12 +266,12 @@
     return {rows,pending,minutes,label};
   }
   function refreshPlan() {
-    el('usual').textContent=frequency[usual];
     const {pending,label}=session(length);
     const progress=active&&active.index<active.steps.length?`Step ${active.index+1}/${active.steps.length}`:'Storage check';
-    el('prep-summary').textContent=active?`${active.label} · ${progress}`:`${label} · ${pending.length?portions(pending.length):'All prepared'}`;
+    const summary=pending.length?portions(pending.length):'All prepared';
+    el('prep-summary').innerHTML=`<strong>${active?.label||label}</strong><span>${active?progress:summary}</span>`;
     el('open-prep').textContent=menuAction();
-    planHeader.querySelector('button').textContent=active?'Session options':'Edit menu';
+    el('adjust').textContent=active?'Session options':'Edit menu';
     meals(selected).forEach((item,i)=>{
       const row=mealRows[i];
       const image=row.querySelector('img');
@@ -238,16 +299,16 @@
         toggle.onclick=()=>{
           prepared=done?prepared.filter(id=>id!==item.id):[...prepared,item.id];
           packed=done?without(packed,item.id):{...packed,[item.id]:{meal:item}};
+          recordPrep([item],done);
           refreshPlan();
           closeSheet();
         };
       };
     });
-    if(currentTab==='Today') renderToday();
     if(currentTab==='Shopping') renderShopping();
   }
   function grouped(rows,render) {
-    return rows.map(({day,items})=>`<div><h4 id="day-${day}">${week[day%7]} ${day+14} Dec</h4>
+    return rows.map(({day,items})=>`<div><h4 id="day-${day}">${fullDate(day)}</h4>
       <ul aria-labelledby="day-${day}">${items.map(item=>`<li>${render(item)}</li>`).join('')}</ul></div>`).join('');
   }
   function mealInfo(item,detail='') {
@@ -353,10 +414,11 @@
   const plan=document.querySelector('body>main');
   const planHeader=document.querySelector('body>header');
   const nav=Array.from(document.querySelectorAll('nav[aria-label="Primary"] a'));
-  const tabNames=['Today','Plan','Shopping'];
-  const android=Boolean(nav[1].querySelector('div'));
+  const tabNames=['Plan','Shopping'];
+  const android=Boolean(nav[0].querySelector('div'));
+  const tabStyle=nav[1].className;
   nav.forEach(link=>{
-    link.className=nav[0].className;
+    link.className=tabStyle;
     const icon=link.querySelector('.material-symbols-outlined');
     if(link.querySelector('div')) link.firstElementChild.replaceWith(icon);
     icon.classList.remove('text-on-secondary-container');
@@ -364,7 +426,52 @@
   });
   const without=(obj,key)=>Object.fromEntries(Object.entries(obj).filter(([k])=>k!==key));
   const duration=n=>n<60?`${n} min`:[`${Math.floor(n/60)} hr`,n%60?`${n%60} min`:''].join(' ').trim();
-  const settings=`<button class="settings" aria-label="Cooking settings"><svg width="23" height="23" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><path d="M10 3h4l.6 2.6 2.2 1.3 2.6-.8 2 3.5-2 1.9v2.3l2 1.8-2 3.5-2.6-.8-2.2 1.2L14 22h-4l-.6-2.5-2.2-1.2-2.6.8-2-3.5 2-1.8v-2.3l-2-1.9 2-3.5 2.6.8 2.2-1.3Z"/><circle cx="12" cy="12.5" r="3.5"/></svg></button>`;
+  const profileButton=`<button class="profile-link" aria-label="Profile"><svg width="27" height="27" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="9.5" r="3"/><path d="M5.5 19c1.8-6 11.2-6 13 0"/></svg></button>`;
+  el('adjust').insertAdjacentHTML('afterend',profileButton);
+  planHeader.querySelector('.profile-link').onclick=()=>openProfile();
+
+  function prepStats(entries){
+    const weeks=new Set(entries.map(entry=>entry.week));
+    const dishes=new Set(entries.map(entry=>entry.name));
+
+    return {count:entries.length,dishes:dishes.size,weeks:weeks.size};
+  }
+
+  function openProfile(example=false){
+    const profile=el('profile');
+    const {count,dishes,weeks}=example?{count:24,dishes:8,weeks:4}:prepStats(Object.values(activity));
+    const milestone=[100,50,21,10,3].find(n=>count>=n);
+    const achievement=milestone?`Your first ${milestone} meals`:'Your first meal';
+    const stats=`<h2><span id="meal-count">${count}</span> ${count===1?'meal':'meals'} prepared</h2>
+      <p>${dishes} ${dishes===1?'recipe':'recipes'} · ${weeks} ${weeks===1?'week':'weeks'} with prep</p>
+      <section><h3>Latest milestone</h3><strong>${achievement}</strong></section>`;
+    const empty=`<h2>Your prep history</h2><p>Pack your first meal and your stats will appear here automatically.</p>`;
+
+    profile.innerHTML=`<header><button id="profile-back" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="profile-title" tabindex="-1" autofocus>Profile</h1>${example?'<span>Example history</span>':''}</header>
+      <img src="assets/steps/storage.webp" alt="">
+      ${count?stats:empty}
+      <button id="frequency">Cooking frequency <span>${frequency[usual]} ›</span></button>
+      <small>${example?'Example only. Your own history stays separate.':historyStatus()}</small>`;
+    el('profile-back').onclick=()=>profile.close();
+    el('frequency').onclick=cookingFrequency;
+    profile.showModal();
+    profile.scrollTop=0;
+  }
+
+  function historyStatus(){
+    return activitySaved?'Prep history is saved in this browser.':'Storage unavailable. History is temporary.';
+  }
+
+  function cookingFrequency(){
+    sheetView('Cooking frequency',`<p>Choose your usual schedule. Your current menu stays the same.</p>${[1,3,7].map(count=>`<button class="choice" value="${count}" aria-pressed="${count===usual}">${frequency[count]}</button>`).join('')}`);
+    detail.querySelectorAll('.choice').forEach(button=>button.onclick=()=>{
+      usual=Number(button.value);
+      savePreferences({frequency:usual});
+      el('frequency').querySelector('span').textContent=`${frequency[usual]} ›`;
+      detail.close();
+    });
+  }
+
   function sheetView(title,content,action='',handler=null){
     detail.innerHTML=`<header><h2 id="detail-title">${title}</h2><button aria-label="Close" id="close-detail">×</button></header><section>${content}</section>${action?`<footer><button class="prep-btn" id="detail-action">${action}</button></footer>`:''}`;
     el('close-detail').onclick=()=>detail.close();
@@ -375,7 +482,7 @@
   function switchTab(name){
     currentTab=name;
     plan.hidden=planHeader.hidden=name!=='Plan';
-    el('today').hidden=name!=='Today';
+    el('prep-row').hidden=name!=='Plan';
     el('shopping').hidden=name!=='Shopping';
     nav.forEach((link,i)=>{
       link.setAttribute('aria-label',tabNames[i]);
@@ -397,14 +504,12 @@
     if(!dialog.open) openMenu();
     chooseDish(item);
   }
-  function showRecipe(source,message=''){
-    const item=source.id?source:personalized(source);
+  function showRecipe(item,message=''){
     const snackOnly=item.kind==='snack';
     const editable=!item.done && item.id && !active;
     const steps=[item.prep,...item.cook.map(step=>step[1]),item.pack,item.serve];
-    const scheduled=item.id||snackOnly;
-    const context=scheduled?`${item.slot} · ${item.at} · `:'';
-    const photo=snackOnly?item.photo:feedPhoto(item);
+    const context=`${item.slot} · ${item.at} · `;
+    const photo=recipePhoto(item);
     const body=`<img class="dish" alt="${item.name}" src="${photo}"><div class="between"><p>${context}${item.time} min · 1 portion</p>${editable?'<button id="swap">Swap meal</button>':''}</div>
       ${item.done?`<h3>Prepared · ${packed[item.id]?.location||'Ready'}</h3><p>${item.serve}</p>`:''}
       ${snackOnly?'':'<div class="recipe-actions"><button id="recipe-feedback">Feedback</button><button id="recipe-amounts">Edit ingredients</button></div><p role="status" id="recipe-status"></p>'}
@@ -412,192 +517,23 @@
       <h3>How to make it</h3><ol>${steps.map(step=>`<li>${step}</li>`).join('')}</ol>`;
     if(snackOnly) return sheetView(item.name,body,'Done');
 
-    if(scheduled) sheetView(item.name,body,menuAction(),showTotals);
-    else sheetView(item.name,body,'Add to menu',()=>pickMeal(source));
-    const back=status=>showRecipe(item.id?meals(item.day).find(m=>m.id===item.id):source,status);
+    sheetView(item.name,body,menuAction(),showTotals);
+    const back=status=>showRecipe(meals(item.day).find(m=>m.id===item.id),status);
     el('recipe-status').textContent=message;
     el('recipe-feedback').onclick=()=>feedback(null,item,back);
-    el('recipe-amounts').onclick=()=>adjustAmounts(item.recipe||source,back);
+    el('recipe-amounts').onclick=()=>adjustAmounts(item.recipe,back);
     if(editable) el('swap').onclick=()=>{detail.close();swap(item)};
   }
   function menuAction(){
     if(active) return 'Resume prep';
     return session(length).pending.length?'Prep whole menu':'View menu';
   }
-  function library(){
-    sheetView('Browse recipes',`<input type="search" id="search" aria-label="Search recipes" placeholder="Search recipes"><div class="library">${recipes.map(r=>`<button><img alt="" src="${r.photo}">${r.name}<small>${r.time} min</small></button>`).join('')}</div>`);
-    const cards=Array.from(detail.querySelectorAll('.library button'));
-    cards.forEach((card,i)=>card.onclick=()=>showRecipe(recipes[i]));
-    el('search').oninput=e=>cards.forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(e.target.value.toLowerCase().trim()));
-  }
-  function cookingFrequency(){
-    sheetView('Cooking frequency',`<p>Set the usual interval between prep sessions.</p>${[1,3,7].map(count=>`<button class="choice" value="${count}" aria-pressed="${count===usual}">${frequency[count]}</button>`).join('')}`);
-    detail.querySelectorAll('.choice').forEach(button=>button.onclick=()=>{usual=Number(button.value);detail.close();refreshPlan()});
-  }
-  const today=el('today');
-  let savedOnly=false;
-  let forYouIndex=0;
-  let noticeTimeout;
-
-  function feedNotice(message,day){
-    const notice=el('feed-notice');
-    clearTimeout(noticeTimeout);
-    notice.textContent=message;
-    if(day!==undefined){
-      const link=document.createElement('button');
-      link.textContent='View plan';
-      link.onclick=()=>{switchTab('Plan');days[day].click();notice.replaceChildren()};
-      notice.append(link);
-    }
-    noticeTimeout=setTimeout(()=>notice.replaceChildren(),5000);
-  }
-
-  function pickMeal(recipe){
-    const locked=m=>m.done||active?.pending.some(item=>item.id===m.id);
-    const available=m=>!locked(m)&&m.recipe!==recipe;
-    const future=days.slice(1).map((_,i)=>meals(i+1));
-    const preferred=menu.findIndex(group=>group.includes(recipe));
-    let target=future.map(row=>row[preferred]).find(available)||future.flat().find(available);
-    if(!target) return sheetView('Menu full','<p>Every remaining meal this week is prepared, in progress or already this recipe. Save it for later or edit your plan.</p>');
-
-    const dates=future.map(row=>{
-      const day=row[0].day;
-
-      return `<button value="${day}" ${row.some(available)?'':'disabled'}>${date(day).replace(' ','<br>')}</button>`;
-    });
-    sheetView('Add to menu',`<div class="picked-recipe"><img alt="" src="${feedPhoto(recipe)}">${recipe.name}</div>
-      <h3>Which day?</h3><div class="menu-days">${dates.join('')}</div>
-      <h3>Which meal?</h3><div class="menu-slots"></div>
-      <p id="replacement" role="status"></p>`, 'Add to menu',()=>{
-      const message=updateMenu({[target.id]:recipe},`Added to ${date(target.day)} · ${target.slot}`);
-      refreshPlan();
-      feedNotice(message,target.day);
-    });
-
-    function selectMeal(item){
-      target=item;
-      detail.querySelectorAll('.menu-slots button').forEach(b=>b.setAttribute('aria-pressed',b.value===item.slot));
-      el('replacement').textContent=`Replaces ${item.name}`;
-      el('detail-action').textContent=`Add to ${date(item.day)} · ${item.slot}`;
-    }
-
-    function selectDay(day){
-      const row=future[day-1];
-      detail.querySelectorAll('.menu-days button').forEach(b=>b.setAttribute('aria-pressed',Number(b.value)===day));
-      const container=detail.querySelector('.menu-slots');
-      container.innerHTML=row.map(m=>{
-        let label=m.name;
-        if(m.recipe===recipe) label='Already on menu';
-        if(locked(m)) label=m.done?'Prepared':'In prep';
-
-        return `<button value="${m.slot}" ${available(m)?'':'disabled'}><span>${m.slot} · ${m.at}<small>${label}</small></span></button>`;
-      }).join('');
-      Array.from(container.children).forEach((b,i)=>b.onclick=()=>selectMeal(row[i]));
-      selectMeal(row.find(m=>m.slot===target.slot&&available(m))||row.find(available));
-    }
-
-    detail.querySelectorAll('.menu-days button').forEach(b=>b.onclick=()=>selectDay(Number(b.value)));
-    selectDay(target.day);
-  }
-
-  // Use the last cooking photo instead of enlarging the tiny plan thumbnails.
-  const feedPhoto=r=>r.photo.endsWith('.webp')?r.photo:`assets/steps/${visuals[r.name].at(-2)}.webp`;
-  const isSaved=r=>preferences[r.name]?.saved===true;
-  const feedRank=r=>{
-    const tag=preferences[r.name]?.tag;
-    if(tag==='Not for me') return 1;
-    if(isSaved(r)||tag==='Loved the taste'||tag==='Cook again') return -1;
-
-    return 0;
-  };
-  const discovery=week.flatMap((_,i)=>[menu[2].at(-1-i),menu[1][(i+2)%7],menu[0][(i+2)%7]])
-    .toSorted((a,b)=>feedRank(a)-feedRank(b));
-
-  function feedMeta(recipe){
-    return `${recipe.time} min · ${Object.keys(personalized(recipe).ingredients).length} ingredients`;
-  }
-
-  function feedCard(recipe,index,count){
-    const {name}=recipe;
-    const saved=isSaved(recipe);
-    const hint=index===0&&count>1?'<span class="swipe-hint">↑ Swipe for more</span>':'';
-
-    return `<section class="feed-recipe" data-recipe="${name}" aria-label="${name}, ${index+1} of ${count}">
-      <img alt="" src="${feedPhoto(recipe)}" ${index>1?'loading="lazy"':''}>
-      <div class="feed-caption"><div><h2>${name}</h2><p>${feedMeta(recipe)}</p></div>
-        <button class="save-recipe" aria-label="Save ${name}" aria-pressed="${saved}"><svg width="30" height="30" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M5 4q0-1 1-1h12q1 0 1 1v17l-7-5-7 5Z"/></svg><span>${saved?'Saved':'Save'}</span></button>
-      </div>
-      <div class="feed-buttons"><button class="add-menu">＋ Add to menu</button><button class="view-recipe">View recipe ›</button></div>${hint}
-    </section>`;
-  }
-
-  function renderFeed(index=0){
-    const feed=el('recipe-feed');
-    const items=savedOnly?discovery.filter(isSaved):discovery;
-    el('for-you').setAttribute('aria-pressed',!savedOnly);
-    el('saved-feed').setAttribute('aria-pressed',savedOnly);
-    if(!items.length){
-      feed.innerHTML='<div class="empty-feed"><h2>No saved recipes yet</h2><p>Tap Save on a recipe to keep it here.</p><button class="prep-btn">Explore recipes</button></div>';
-      feed.querySelector('button').onclick=()=>el('for-you').click();
-      return;
-    }
-
-    feed.innerHTML=items.map((r,i)=>feedCard(r,i,items.length)).join('');
-    feed.scrollTop=index*feed.clientHeight;
-    Array.from(feed.children).forEach((card,i)=>{
-      const recipe=items[i];
-      card.querySelector('.view-recipe').onclick=()=>showRecipe(recipe);
-      card.querySelector('.add-menu').onclick=()=>pickMeal(recipe);
-      const save=card.querySelector('.save-recipe');
-      save.onclick=()=>{
-        const saved=!isSaved(recipe);
-        const message=savePreferences({[recipe.name]:{...preferences[recipe.name],saved}},'');
-        save.setAttribute('aria-pressed',saved);
-        save.querySelector('span').textContent=saved?'Saved':'Save';
-        if(savedOnly) renderFeed(i);
-        if(message) feedNotice(message);
-      };
-    });
-  }
-
-  function initToday(){
-    today.innerHTML=`<header><h1>Today</h1><button id="today-prep"></button><button id="adjust" aria-label="Edit menu">•••</button></header>
-      <div class="slots" role="group" aria-label="Today’s meals"></div>
-      <div class="discovery"><div class="feed-tabs"><button id="for-you">For You</button><button id="saved-feed">Saved</button>
-        <button id="browse" aria-label="Search recipes"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
-        <div id="recipe-feed" tabindex="0" role="region" aria-label="Recipes"></div><div id="feed-notice" role="status"></div>
-      </div>`;
-
-    const feed=el('recipe-feed');
-    el('saved-feed').onclick=()=>{
-      if(!savedOnly) forYouIndex=Math.round(feed.scrollTop/feed.clientHeight);
-      savedOnly=true;
-      renderFeed();
-    };
-    el('for-you').onclick=()=>{
-      const index=savedOnly?forYouIndex:0;
-      savedOnly=false;
-      renderFeed(index);
-    };
-    el('today-prep').onclick=showTotals;
-    el('browse').onclick=library;
-    el('adjust').onclick=sessionOptions;
-    renderFeed();
-  }
-
-  function renderToday(){
-    if(!el('recipe-feed')) initToday();
-
-    const list=[...meals(0),snack];
-    el('today-prep').textContent=menuAction();
-    el('adjust').setAttribute('aria-label',active?'Session options':'Edit menu');
-    const stories=today.querySelector('.slots');
-    stories.innerHTML=list.map(m=>`<button aria-label="${m.slot} at ${m.at}: ${m.name}"><img src="${m.photo}" alt="">${m.slot}</button>`).join('');
-    Array.from(stories.children).forEach((b,i)=>b.onclick=()=>showRecipe(list[i]));
-  }
+  const recipePhoto=r=>r.kind==='snack'||r.photo.endsWith('.webp')?r.photo:`assets/steps/${visuals[r.name].at(-2)}.webp`;
   const snackRow=document.querySelectorAll('article')[3];
   snackRow.querySelector('a').onclick=e=>{e.preventDefault();showRecipe(snack)};
   snackRow.querySelector('button').remove();
+  snackRow.querySelector('p').textContent=`${snack.at} · Snack`;
+  mealRows[2].before(snackRow);
   snackRow.querySelector('p:last-child').textContent='Make fresh · Outside prep';
   function sessionOptions(){
     if(!active) return openMenu();
@@ -605,7 +541,7 @@
     sheetView('Session options',`<p>${done} of ${active.pending.length} portions packed. Ending this session keeps packed meals and clears the current step and timers.</p><button class="choice" id="end-session">End session & edit menu</button>`,'Resume prep',resume);
     el('end-session').onclick=()=>{active=null;detail.close();openMenu()};
   }
-  planHeader.querySelector('button').onclick=sessionOptions;
+  el('adjust').onclick=sessionOptions;
   function shoppingRange(){
     sheetView('Shopping period',`<p>Shopping and prep use the same menu.</p>${[1,3,7].map((n,i)=>`<button class="choice" value="${n}" aria-pressed="${length===n}">${['1 day','3 days','Whole week'][i]} · ${session(n).label}</button>`).join('')}`);
     detail.querySelectorAll('.choice').forEach(b=>b.onclick=()=>{length=Number(b.value);detail.close();refreshPlan()});
@@ -619,6 +555,7 @@
       ${row('Bought',bought[name]||0)}<div class="qty"><strong>Still to buy</strong><b id="needed">${amount(name,remaining(name,n))}</b></div>
       ${extra?row('Left over',extra):''}${used.length?'<h3>Used in</h3>':'<p>Not needed for this menu.</p>'}${used.map(m=>row(`${date(m.day)} · ${m.name}`,m.ingredients[name])).join('')}`,'Save',()=>{
         home={...home,[name]:Number(el('at-home').value)};
+        savePreferences({home});
         renderShopping();
       });
     el('at-home').oninput=e=>{
@@ -636,19 +573,20 @@
     }).join('');
     const saved=Object.keys(bought).filter(name=>bought[name]&&!required[name]);
     const left=Object.entries(required).filter(([key,n])=>remaining(key,n)>0).length;
-    el('shopping').innerHTML=`<header><h1>Shopping</h1><button id="period">${label} ⌄</button>${settings}</header>
+    el('shopping').innerHTML=`<header><h1>Shopping</h1><button id="period">${label} ⌄</button>${profileButton}</header>
       <div class="between shopping-summary"><span>${left?`${left} items left`:'List complete'} · ${portions(items.length)}</span><button class="prep-btn" id="shop-prep">${menuAction()}</button></div>
       ${list||'<p>All meals prepared. Choose another period to shop.</p>'}
       ${saved.length?`<h2>Bought · outside this menu</h2>${saved.map(name=>shoppingRow(name,0)).join('')}`:''}`;
     el('period').onclick=active?sessionOptions:shoppingRange;
     el('shop-prep').onclick=showTotals;
-    el('shopping').querySelector('.settings').onclick=cookingFrequency;
+    el('shopping').querySelector('.profile-link').onclick=()=>openProfile();
     el('shopping').querySelectorAll('.grocery').forEach(row=>{
       const name=row.dataset.name;
       const n=required[name]||0;
       row.querySelector('button').onclick=()=>breakdown(name,n,items);
       row.querySelector('input').onchange=e=>{
         bought=e.target.checked?{...bought,[name]:Math.max(0,n-(home[name]||0))}:without(bought,name);
+        savePreferences({bought});
         renderShopping();
         el('shopping').querySelector(`[data-name="${name}"] input`)?.focus({preventScroll:true});
       };
@@ -706,7 +644,7 @@
     const index=Math.max(0,targets[flow]);
     active={...data,index,steps,timers:{}};
     // A deep link should resume with the same packed meals as a full walkthrough.
-    steps.slice(0,index).filter(step=>step.phase==='Pack').forEach(step=>finishBatch(step.group));
+    steps.slice(0,index).filter(step=>step.phase==='Pack').forEach(step=>finishBatch(step.group,true));
     resume();
   }
   function locationFor(item,start){
@@ -849,8 +787,6 @@
       const amounts=edits.length?Object.fromEntries(edits):null;
       const swaps=replacements.length?Object.fromEntries(replacements):null;
       const message=savePreferences({[recipe.name]:{...preferences[recipe.name],amounts,swaps}},amounts||swaps?'Saved for next time':'Original ingredients restored');
-      const meta=today.querySelector(`[data-recipe="${recipe.name}"] .feed-caption p`);
-      if(meta) meta.textContent=feedMeta(recipe);
       if(!active) refreshPlan();
       back?.(message);
     });
@@ -920,14 +856,18 @@
     };
     renderTimers();
   }
-  function finishBatch(group){
+  function finishBatch(group,simulated=false){
     const ids=group.map(m=>m.id);
     prepared=Array.from(new Set([...prepared,...ids]));
     packed={...packed,...Object.fromEntries(group.map(m=>[m.id,{meal:m,location:locationFor(m,active.rows[0].day)}]))};
-    const used=totals(group);
+    if(simulated) return;
+
+    const used=totals(group.filter(item=>!activity[item.id]));
     const deduct=(stock,other)=>Object.fromEntries(Object.entries(stock).map(([key,n])=>[key,Math.max(0,n-Math.max(0,(used[key]||0)-(other[key]||0)))]));
     bought=deduct(bought,home);
     home=deduct(home,{});
+    savePreferences({bought,home});
+    recordPrep(group);
   }
   function advance(){
     const step=active.steps[active.index];
@@ -987,44 +927,43 @@
   }
   setInterval(()=>{if(active&&Object.keys(active.timers).length) renderTimers()},1000);
   dialog.addEventListener('close',refreshPlan);
-  days.forEach((button,i)=>button.addEventListener('click',()=>{selected=i;refreshPlan()}));
-  el('frequency').onclick=()=>{
-    openSheet('frequency-sheet');
-    Array.from(sheetBody.children).forEach((button,i)=>{
-      const count=[1,3,7][i];
-      button.classList.toggle('font-medium',count===usual);
-      button.setAttribute('aria-pressed',count===usual);
-      button.onclick=()=>{usual=count;if(!active)length=count;refreshPlan();closeSheet()};
-    });
-  };
+  days.forEach((button,i)=>{
+    const day=calendarDay(i);
+    button.children[0].textContent=day.toLocaleDateString('en-GB',{weekday:'short'});
+    button.children[1].textContent=day.getDate();
+    button.dataset.day=date(i);
+    button.setAttribute('aria-label',fullDate(i));
+    button.addEventListener('click',()=>{selected=i;refreshPlan()});
+  });
   el('open-prep').onclick=showTotals;
   Array.from(ranges.children).forEach(button=>button.onclick=()=>preview(Number(button.value)));
   function openFlow(){
-    const params=new URLSearchParams(location.search);
-    const flow=params.get('flow');
     const count=Number(params.get('days'));
     if([1,3,7].includes(count)) length=count;
     if(flow==='repeat' && length===1) length=3;
 
-    const todayFlows=['today','library','recipe','saved','add'];
-    const shopping=['shopping','pantry'];
-    if(todayFlows.includes(flow)) switchTab('Today');
-    else if(shopping.includes(flow)) switchTab('Shopping');
-    else switchTab('Plan');
+    if(!shortcut) restorePrep();
+    switchTab(['shopping','pantry'].includes(flow)?'Shopping':'Plan');
 
     switch(flow){
-      case 'saved': return el('saved-feed').click();
-      case 'add': return pickMeal(discovery[0]);
+      case 'profile': return openProfile();
+      case 'sample': return openProfile(true);
       case 'recipe': return showRecipe(meals(0)[1]);
-      case 'library': return library();
       case 'menu': return openMenu();
-      case 'swap': return swap(meals(0)[1]);
+      case 'swap':{
+        const {pending}=session(length);
+        if(!pending.length) return openMenu();
+
+        return swap(pending.find(m=>m.slot==='Lunch')||pending[0]);
+      }
       case 'repeat':
         openMenu();
-        return el('repeat').click();
+        if(!el('repeat').hidden) el('repeat').click();
+        return;
       case 'pantry':{
         const {pending}=session(length);
         const required=totals(pending);
+        if(!pending.length) return shoppingRange();
         const name=required['Chicken breast']?'Chicken breast':Object.keys(required)[0];
         return breakdown(name,required[name],pending);
       }

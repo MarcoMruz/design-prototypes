@@ -548,7 +548,7 @@
       ${count?stats:empty}
       <button class="profile-row" id="household">Household <span>${householdSummary()} ›</span></button>
       <button class="profile-row" id="frequency">Cooking frequency <span>${frequency[usual]} ›</span></button>
-      <button class="profile-row" id="subscription">Subscription <span>${subscriptionSummary()} ›</span></button>
+      <button class="profile-row" id="subscription">Family plan <span>${subscriptionSummary()} ›</span></button>
       <small>${example?'Example only. Your own history stays separate.':historyStatus()}</small>`;
     el('profile-back').onclick=()=>profile.close();
     el('frequency').onclick=cookingFrequency;
@@ -568,7 +568,7 @@
 
   function subscriptionSummary(){
     const status=locked()?{state:'expired'}:Billing.status(preferences);
-    if(status.state==='active') return `${Billing.PLANS[status.plan].name} plan`;
+    if(status.state==='active') return `${Billing.PLANS[status.plan].name} · ${householdSummary()}`;
 
     return status.state==='trial'?`Free trial · ${status.daysLeft} ${status.daysLeft===1?'day':'days'} left`:'Trial ended';
   }
@@ -592,7 +592,7 @@
     }));
     sheetView('Household',`<p>Everyone eats the same dishes. Each person gets a portion sized for their goal, and the shopping list covers all of them.</p>
       ${people.join('')}${draft.length<Household.MAX_MEMBERS?'<button class="choice" id="add-person">Add person</button>':''}
-      <p>Meals you’ve already packed stay as they are.</p>`,'Save',()=>{
+      <p>Your Family plan covers everyone here: ${draft.length} of ${Household.MAX_MEMBERS} places used, at no extra cost. Meals you’ve already packed stay as they are.</p>`,'Save',()=>{
         household=Household.members(read());
         savePreferences({household});
         adaptPlan();
@@ -609,22 +609,29 @@
     const intro={
       expired:'Your free trial has ended. Packed meals, recipes and your shopping list stay available.',
       trial:`${status.daysLeft} ${status.daysLeft===1?'day':'days'} left in your free trial. No payment until it ends.`,
-      active:`You’re on the ${Billing.PLANS[status.plan]?.name.toLowerCase()} plan.`
+      active:`You’re on the Family plan, billed ${Billing.PLANS[status.plan]?.name.toLowerCase()}.`
     }[status.state];
-    const plans=Object.entries(Billing.PLANS).map(([id,plan],i)=>`<button class="choice" value="${id}" aria-pressed="${i===0}"><span><strong>${plan.name} · ${plan.price}</strong><small>${plan.detail}</small></span></button>`).join('');
+    const free=Household.MAX_MEMBERS-household.length;
+    const places=free?`${free} ${free===1?'place':'places'} free · add anyone at home at no extra cost`:'All places in use';
+    const covered=household.map((person,i)=>`<div class="qty"><span>${escapeHtml(person.name)}</span><small>${i?'Member':'Plan manager'}</small></div>`).join('');
+    const plans=Object.entries(Billing.PLANS).map(([id,plan],i)=>`<button class="choice" value="${id}" aria-pressed="${i===0}"><span><strong>Family ${plan.name.toLowerCase()} · ${plan.price}</strong><small>${plan.detail}</small></span></button>`).join('');
     let choice=Object.keys(Billing.PLANS)[0];
-    sheetView(status.state==='expired'?'Keep meal prep on autopilot':'Subscription',`<p>${intro}</p>
-      <ul class="benefits"><li>Portions sized for everyone at home</li><li>A shopping list that updates itself</li><li>One guided session from prep to fridge</li></ul>
+    sheetView(status.state==='expired'?'Continue with the Family plan':'Family plan',`<p>${intro}</p>
+      <h3>One plan for up to ${Household.MAX_MEMBERS} people at home</h3>
+      <ul class="benefits"><li>One payment covers everyone</li><li>Each person gets portions for their own goal</li><li>One shared menu, shopping list and prep session</li></ul>
+      <h3>Who’s covered</h3>${covered}<button class="choice" id="manage-household">${places} ›</button>
       ${status.state==='active'?'':plans}
-      <p>One subscription covers your whole household. Sample prices. Cancel anytime in ${store}.</p>`,status.state==='active'?'Done':'Subscribe',()=>{
+      <p>The price stays the same for 1 to ${Household.MAX_MEMBERS} people. Sample prices. Cancel anytime in ${store}.</p>`,status.state==='active'?'Done':'Start Family plan',()=>{
         if(status.state==='active') return;
         previewExpired=false;
         savePreferences({plan:choice});
         refreshProfileRows();
       });
-    detail.querySelectorAll('button.choice').forEach(button=>button.onclick=()=>{
+    el('manage-household').onclick=()=>householdSheet();
+    const options=detail.querySelectorAll('button.choice[value]');
+    options.forEach(button=>button.onclick=()=>{
       choice=button.value;
-      detail.querySelectorAll('button.choice').forEach(b=>b.setAttribute('aria-pressed',b===button));
+      options.forEach(b=>b.setAttribute('aria-pressed',b===button));
     });
   }
 

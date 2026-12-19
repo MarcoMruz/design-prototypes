@@ -259,3 +259,5 @@
 .benefits{margin:0 0 16px 18px;list-style:disc;line-height:1.7}
 .label-people{display:block;font-size:12px;color:var(--muted);margin:-6px 0 8px}
 .extra:has(:checked) .extra-name>span{text-decoration:line-through;color:var(--muted)}
+#detail .qty small{font-size:13px;color:var(--muted)}
+#manage-household{font-size:14px;color:var(--muted)}

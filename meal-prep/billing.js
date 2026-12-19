@@ -3,8 +3,8 @@ const Billing=(()=>{
   const DAY=86400000;
   // Sample prices for the prototype, not a pricing decision.
   const PLANS={
-    yearly:{name:'Yearly',price:'€39.99 a year',detail:'€3.33 a month'},
-    monthly:{name:'Monthly',price:'€5.99 a month',detail:'Cancel anytime'}
+    yearly:{name:'Yearly',price:'€39.99 a year',detail:'€3.33 a month for the whole family'},
+    monthly:{name:'Monthly',price:'€5.99 a month',detail:'For the whole family · cancel anytime'}
   };
 
   function status({trialStart,plan},now=Date.now()){

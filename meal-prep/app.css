@@ -261,3 +261,13 @@
 .extra:has(:checked) .extra-name>span{text-decoration:line-through;color:var(--muted)}
 #detail .qty small{font-size:13px;color:var(--muted)}
 #manage-household{font-size:14px;color:var(--muted)}
+.limit-checks{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px}
+.limit-check{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:999px;background:var(--track);font-size:14px}
+.limit-check input{accent-color:#0e6b6b;width:16px;height:16px}
+.person-note,.diet-note{font-size:13px;color:var(--muted);margin:6px 0}
+.track-badges{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.track-pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#0e6b6b26;color:var(--ink)}
+.track-pill.split-pill{background:#b4530933}
+#prep.reel .track-pill{background:#0e6b6bcc;color:#fff;text-shadow:none}
+#prep.reel .track-pill.split-pill{background:#b45309e6;color:#fff}
+.label-tag{color:var(--muted);font-weight:500}

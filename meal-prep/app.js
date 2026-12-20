@@ -11,14 +11,14 @@
   const aisles={
     'Meat & seafood':['Chicken breast','Beef strips','Peeled shrimp'],
     'Produce':['Broccoli','Blueberries','Banana','Pineapple','Spinach','Potatoes','Bell pepper','Onion','Carrot','Cucumber','Lemon','Lime','Radishes','Lettuce','Avocado'],
-    'Dairy & eggs':['Greek yogurt','Milk','Eggs','Parmesan','Pecorino','Cream','Butter','Cheddar','Gouda'],
-    'Bakery':['Bread','Tortilla'],
-    'Cupboard':['Basmati rice','Rolled oats','Protein powder','Pasta','Noodles','Chickpeas, drained','Chopped tomatoes','Olive oil','Soy sauce','Green curry paste','Coconut milk','Pesto','Cumin','Biryani spice','Enchilada sauce','Teriyaki sauce','Garam masala','Curry powder','Peanut butter'],
+    'Dairy & eggs':['Greek yogurt','Lactose-free Greek yogurt','Milk','Lactose-free milk','Eggs','Parmesan','Pecorino','Cream','Lactose-free cream','Butter','Lactose-free butter','Cheddar','Gouda'],
+    'Bakery':['Bread','Gluten-free bread','Tortilla','Corn tortilla'],
+    'Cupboard':['Basmati rice','Rolled oats','GF rolled oats','Protein powder','Pasta','Gluten-free pasta','Noodles','Rice noodles','Chickpeas, drained','Chopped tomatoes','Olive oil','Soy sauce','Tamari (GF)','Green curry paste','Coconut milk','Pesto','Cumin','Biryani spice','Enchilada sauce','Teriyaki sauce','Garam masala','Curry powder','Peanut butter'],
     'Chilled':['Falafel','Hummus','Oat milk','Plain yogurt']
   };
-  const units={Milk:'ml','Oat milk':'ml','Olive oil':'ml','Soy sauce':'ml','Coconut milk':'ml',Cream:'ml','Teriyaki sauce':'ml',Bread:'slices',Tortilla:'pcs',Eggs:'pcs',Avocado:'pcs'};
+  const units={Milk:'ml','Lactose-free milk':'ml','Oat milk':'ml','Olive oil':'ml','Soy sauce':'ml','Tamari (GF)':'ml','Coconut milk':'ml',Cream:'ml','Lactose-free cream':'ml','Teriyaki sauce':'ml',Bread:'slices','Gluten-free bread':'slices',Tortilla:'pcs','Corn tortilla':'pcs',Eggs:'pcs',Avocado:'pcs'};
   const catalog=Object.fromEntries(Object.values(aisles).flat().map(name=>[name,units[name]||'g']));
-  const amount=(name,n)=>`${n.toLocaleString('en-US')} ${name==='Bread'&&n===1?'slice':units[name]||'g'}`;
+  const amount=(name,n)=>`${n.toLocaleString('en-US')} ${(name==='Bread'||name==='Gluten-free bread')&&n===1?'slice':units[name]||'g'}`;
   const reheating='Thaw frozen portions in the fridge. Reheat once to 74°C throughout.';
   const chicken='Cook the chicken to 74°C in the thickest piece.';
   const rice='Rinse the rice. Boil with the water listed on the pack. Cover and simmer on low for 10 min or until tender.';
@@ -167,7 +167,10 @@
   const frequency = {1:'Every day',3:'Every 3 days',7:'Once a week'};
   let usual = [1,3,7].includes(preferences.frequency)?preferences.frequency:3;
   let household=Household.members(preferences.household);
-  const forHousehold=recipe=>({...recipe,ingredients:Household.scale(recipe.ingredients,household)});
+  const forHousehold=recipe=>{
+    const adapted=Household.applyDietary(recipe.ingredients,household);
+    return {...recipe,ingredients:Household.scale(adapted.ingredients,household),dietTags:adapted.tags,dietNotes:adapted.notes};
+  };
   const boxes=n=>portions(n*household.length);
   const HTML_CHARS_REGEX=/[&<>"']/g;
   const escapeHtml=text=>String(text).replace(HTML_CHARS_REGEX,c=>`&#${c.charCodeAt(0)};`);
@@ -200,7 +203,7 @@
   const menuOffset=(startDate.getDay()-firstWeekday+7)%7;
   const params=new URLSearchParams(location.search);
   const flow=params.get('flow');
-  const shortcut=['cook','pack','storage','feedback','amounts','prep'].includes(flow);
+  const shortcut=['cook','pack','storage','feedback','amounts','prep','split','family-storage'].includes(flow);
   let previewExpired=flow==='paywall';
   const locked=()=>previewExpired||Billing.status(preferences).state==='expired';
   const activityKey='meal-prep:activity:v1';
@@ -580,17 +583,35 @@
 
   function householdSheet(draft=household){
     const options=(labels,value)=>Object.entries(labels).map(([key,label])=>`<option value="${key}" ${key===value?'selected':''}>${label}</option>`).join('');
-    const people=draft.map((person,i)=>`<fieldset class="person"><legend>Person ${i+1}</legend>
+    const limitChecks=limits=>Object.entries(Household.DIETARY_LIMITS).map(([key,label])=>`<label class="limit-check"><input type="checkbox" name="limit" value="${key}" ${limits?.includes(key)?'checked':''}>${label}</label>`).join('');
+    const people=draft.map((person,i)=>{
+      const ageGroup=person.ageGroup||'adult';
+      const adult=ageGroup==='adult';
+      let note='';
+      if(ageGroup==='toddler') note='<p class="person-note">No added salt, spice or adult sweeteners — split step added automatically.</p>';
+      else if(!adult) note='<p class="person-note">Kid-sized portions with milder seasoning.</p>';
+
+      return `<fieldset class="person"><legend>Person ${i+1}</legend>
       <label class="feedback-note">Name<input name="name" maxlength="20" autocomplete="off" value="${escapeHtml(person.name)}"></label>
-      <label class="feedback-note">Portion size for<select name="sex">${options(Household.SEXES,person.sex)}</select></label>
-      <label class="feedback-note">Goal<select name="goal">${options(Household.GOALS,person.goal)}</select></label>
-      ${draft.length>1?`<button class="choice remove-person" value="${i}">Remove ${escapeHtml(person.name)||'person'}</button>`:''}</fieldset>`);
-    const read=()=>Array.from(detail.querySelectorAll('.person'),field=>({
-      name:field.querySelector('[name=name]').value,
-      sex:field.querySelector('[name=sex]').value,
-      goal:field.querySelector('[name=goal]').value
-    }));
-    sheetView('Household',`<p>Everyone eats the same dishes. Each person gets a portion sized for their goal, and the shopping list covers all of them.</p>
+      <label class="feedback-note">Age group<select name="ageGroup">${options(Household.AGE_GROUPS,ageGroup)}</select></label>
+      ${adult?`<label class="feedback-note">Portion size for<select name="sex">${options(Household.SEXES,person.sex||'man')}</select></label>
+      <label class="feedback-note">Goal<select name="goal">${options(Household.GOALS,person.goal||'maintain')}</select></label>`:note}
+      <div class="limit-checks" role="group" aria-label="Dietary limits">${limitChecks(person.limits)}</div>
+      ${draft.length>1?`<button class="choice remove-person" value="${i}">Remove ${escapeHtml(person.name)||'person'}</button>`:''}</fieldset>`;
+    });
+    const read=()=>Array.from(detail.querySelectorAll('.person'),field=>{
+      const ageGroup=field.querySelector('[name=ageGroup]').value;
+      const limits=Array.from(field.querySelectorAll('[name=limit]:checked'),input=>input.value);
+      const name=field.querySelector('[name=name]').value;
+
+      if(ageGroup!=='adult') return {name,ageGroup,limits};
+      return {
+        name,ageGroup,limits,
+        sex:field.querySelector('[name=sex]')?.value||'man',
+        goal:field.querySelector('[name=goal]')?.value||'maintain'
+      };
+    });
+    sheetView('Household',`<p>One cook session for everyone. Dietary swaps and kid pull-out steps happen automatically, and the shopping list covers all of them.</p>
       ${people.join('')}${draft.length<Household.MAX_MEMBERS?'<button class="choice" id="add-person">Add person</button>':''}
       <p>Your Family plan covers everyone here: ${draft.length} of ${Household.MAX_MEMBERS} places used, at no extra cost. Meals you’ve already packed stay as they are.</p>`,'Save',()=>{
         household=Household.members(read());
@@ -599,7 +620,8 @@
         refreshPlan();
         refreshProfileRows();
       });
-    el('add-person')?.addEventListener('click',()=>householdSheet([...read(),{name:'',sex:'woman',goal:'maintain'}]));
+    detail.querySelectorAll('[name=ageGroup]').forEach(select=>select.onchange=()=>householdSheet(read()));
+    el('add-person')?.addEventListener('click',()=>householdSheet([...read(),{name:'',ageGroup:'adult',sex:'woman',goal:'maintain',limits:[]}]));
     detail.querySelectorAll('.remove-person').forEach(button=>button.onclick=()=>householdSheet(read().filter((_,i)=>i!==Number(button.value))));
   }
 
@@ -677,13 +699,26 @@
     if(!dialog.open) openMenu();
     chooseDish(item);
   }
+  function trackBadges(item){
+    const tags=[...(item.dietTags||[])];
+    const checkpoint=Household.splitCheckpointFor(item.recipe||item,household);
+    if(checkpoint) tags.push(checkpoint.tag);
+    if(!tags.length) return '';
+
+    return `<div class="track-badges">${tags.map(tag=>`<span class="track-pill${tag.startsWith('Kid')?' split-pill':''}">${escapeHtml(tag)}</span>`).join('')}</div>`;
+  }
+
   function showRecipe(item,message=''){
     const snackOnly=item.kind==='snack';
     const editable=!item.done && item.id && !active;
-    const steps=[item.prep,...item.cook.map(step=>step[1]),item.pack,item.serve];
+    const checkpoint=item.recipe?Household.splitCheckpointFor(item.recipe,household):null;
+    const separate=item.recipe?Household.separateNoteFor(item.recipe):'';
+    const steps=[item.prep,...item.cook.map(step=>step[1]),...(checkpoint?[checkpoint.text]:[]),item.pack,...(separate?[separate]:[]),item.serve];
     const context=`${item.slot} · ${item.at} · `;
     const photo=recipePhoto(item);
+    const notes=(item.dietNotes||[]).map(note=>`<p class="diet-note">${escapeHtml(note)}</p>`).join('');
     const body=`<img class="dish" alt="${item.name}" src="${photo}"><div class="between"><p>${context}${item.time} min · ${boxes(1)}</p>${editable?'<button id="swap">Swap meal</button>':''}</div>
+      ${trackBadges(item)}${notes}
       ${item.done?`<h3>Prepared · ${packed[item.id]?.location||'Ready'}</h3><p>${item.serve}</p>`:''}
       ${snackOnly?'':'<div class="recipe-actions"><button id="recipe-feedback">Feedback</button><button id="recipe-amounts">Edit ingredients</button></div><p role="status" id="recipe-status"></p>'}
       <h3>Ingredients</h3>${quantityRows(item.ingredients)}${perPerson(item)}
@@ -700,8 +735,8 @@
   function perPerson(item){
     if(household.length<2||!item.recipe) return '';
 
-    const base=personalized(item.recipe,item.edits).ingredients;
-    const rows=Household.shares(base,household).map(({person,ingredients})=>`<h4>${escapeHtml(person.name)} · ${Household.GOALS[person.goal]}</h4>${quantityRows(ingredients)}`);
+    const base=Household.applyDietary(personalized(item.recipe,item.edits).ingredients,household).ingredients;
+    const rows=Household.shares(base,household).map(({person,ingredients})=>`<h4>${escapeHtml(person.name)} · ${escapeHtml(Household.describe(person))}</h4>${quantityRows(ingredients)}`);
 
     return `<details><summary>Portion per person</summary>${rows.join('')}</details>`;
   }
@@ -975,6 +1010,7 @@
     const steps=buildSteps(batches(data.pending));
     const targets={
       prep:0,
+      split:Math.max(0,steps.findIndex(step=>step.phase==='Split')),
       cook:steps.findIndex(step=>step.timer),
       pack:steps.findIndex(step=>step.phase==='Pack' && step.group[0].kind==='rice'),
       storage:steps.length
@@ -1024,14 +1060,29 @@
       const item=group[0];
       const [title,...photos]=visuals[item.name];
       const prep={phase:'Prepare',title:item.prepTitle||title,text:item.prep};
-      const cook=item.cook.map(([title,text,timer])=>({phase:'Cook',title,text,timer}));
-      const store={phase:'Pack',title:`Pack ${boxes(group.length)}`,text:item.pack};
-      return [prep,...cook,store].map((step,j)=>({...step,photo:photos[j],group,batch:i+1,total:groups.length}));
+      const cook=item.cook.map(([title,text,timer],j)=>({phase:'Cook',title,text,timer,photo:photos[j+1]}));
+      const checkpoint=Household.splitCheckpointFor(item.recipe||item,household);
+      const split=checkpoint?[{phase:'Split',title:checkpoint.title,text:checkpoint.text,splitTag:checkpoint.tag,photo:photos[Math.min(1,photos.length-1)]}]:[];
+      const separate=Household.separateNoteFor(item.recipe||item);
+      const packText=separate&&!item.pack.includes('separately')?`${item.pack} ${separate}`:item.pack;
+      const store={phase:'Pack',title:`Pack ${boxes(group.length)}`,text:packText,photo:photos.at(-1)};
+
+      return [{...prep,photo:photos[0]},...split,...cook,store].map(step=>({...step,group,batch:i+1,total:groups.length}));
     });
     return [setup,labels,...steps];
   }
   function labelsFor(items){
-    return items.map(m=>`<div class="stored"><div>${date(m.day)} · ${m.at} ${m.slot}<strong>${m.name}</strong></div><b>${locationFor(m,active.rows[0].day)}</b></div>${household.length>1?`<small class="label-people">${household.map(p=>escapeHtml(p.name)).join(' · ')}</small>`:''}`).join('');
+    const kidWindow=Household.hasKid(household);
+    return items.map(m=>{
+      const cooked=!['fruit','dry'].includes(m.kind);
+      const people=household.length>1?`<small class="label-people">${household.map(p=>{
+        const tags=Household.memberTags(p,kidWindow&&cooked);
+        return `${escapeHtml(p.name)}${tags.length?` <span class="label-tag">${escapeHtml(tags.join(' · '))}</span>`:''}`;
+      }).join(' · ')}</small>`:'';
+      const place=locationFor(m,active.rows[0].day);
+
+      return `<div class="stored"><div>${date(m.day)} · ${m.at} ${m.slot}<strong>${m.name}</strong></div><b>${place}</b></div>${people}`;
+    }).join('');
   }
   const storageAdvice='Refrigerate at 4°C or below within 2 hours, or 1 hour above 32°C. Cool rice within 1 hour. Freeze later portions promptly at −18°C.';
   const stepPhoto=step=>`assets/steps/${step.photo}.webp`;
@@ -1161,11 +1212,14 @@
     const context=group?group[0].name:`Whole menu · ${boxes(active.pending.length)}`;
     const labels=phase==='Pack'||step.photo==='labels';
     const destination=phase==='Pack'?Array.from(new Set(group.map(m=>locationFor(m,active.rows[0].day)))).join(' + '):'';
+    const badges=[...(group?.[0].dietTags||[]),...(step.splitTag?[step.splitTag]:[])];
+    const badgeRow=badges.length?`<div class="track-badges">${badges.map(tag=>`<span class="track-pill${tag.startsWith('Kid')?' split-pill':''}">${escapeHtml(tag)}</span>`).join('')}</div>`:'';
     return `<img class="step-photo" src="${stepPhoto(step)}" alt="${title} · ${context}" draggable="false">
       <progress aria-label="Session progress" value="${active.index+1}" max="${active.steps.length}"></progress>
       <div class="step-tools"><button id="ingredients">Ingredients</button><div id="timers"></div></div>
       ${stepActions(step)}
       <div class="caption">
+        ${badgeRow}
         <div class="step-context"><span id="phase">${phase}</span> · ${context}${group&&phase!=='Pack'?` · ${boxes(group.length)}`:''}</div>
         <h3 class="instruction">${title}</h3><p class="lead">${text}</p>
         ${timer?`<button id="timer">${timer} min timer</button>`:''}
@@ -1281,6 +1335,7 @@
     if([1,3,7].includes(count)) length=count;
     if(flow==='repeat' && length===1) length=3;
 
+    if(['family','split','family-storage'].includes(flow)) household=Household.SAMPLE_FAMILY;
     spentChecks=recentChecks(spentChecks);
     saveStock();
     if(preferences.firstWeekday===undefined) updateMenu({});
@@ -1289,9 +1344,12 @@
     switchTab(['shopping','pantry','receipt','extras'].includes(flow)?'Shopping':'Plan');
 
     switch(flow){
+      case 'family':
       case 'household':
         openProfile();
         return householdSheet();
+      case 'split': return startGuide(session(length),'split');
+      case 'family-storage': return startGuide(session(length),'storage');
       case 'trial':
         openProfile();
         return paywall();

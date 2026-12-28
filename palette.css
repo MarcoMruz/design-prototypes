@@ -1,0 +1,22 @@
+/* New color palette */
+:root {
+  --color-bg: #FFFFFF;
+  --color-bg-dark: #0D1212;
+  --color-surface: #F6F8F8;
+  --color-surface-dark: #161E1E;
+  --color-border: #E2E8E8;
+  --color-border-dark: #263333;
+  --color-primary: #0E6B6B;
+  --color-primary-dark: #2FA4A4;
+  --color-primary-text: #FFFFFF;
+  --color-primary-text-dark: #0B1212;
+  --color-secondary: #B45309;
+  --color-secondary-dark: #F59E0B;
+  --color-secondary-text: #FFFFFF;
+  --color-secondary-text-dark: #12100E;
+  --color-body-text: #141A1A;
+  --color-body-text-dark: #F2F6F6;
+  --color-body-muted: #546161;
+  --color-body-muted-dark: #96A8A8;
+}
+

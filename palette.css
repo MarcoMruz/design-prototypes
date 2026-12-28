@@ -1,4 +1,4 @@
-/* New color palette */
+/* Color palette tokens */
 :root {
   --color-bg: #FFFFFF;
   --color-bg-dark: #0D1212;
@@ -19,4 +19,3 @@
   --color-body-muted: #546161;
   --color-body-muted-dark: #96A8A8;
 }
-

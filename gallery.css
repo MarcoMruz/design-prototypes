@@ -1,5 +1,5 @@
 @font-face{font-family:DM;src:url(meal-prep/assets/dm-sans.woff2);font-weight:400 700;font-display:swap}
-:root{color-scheme:dark;--paper:#0D1212;--ink:#F2F6F6;--muted:#96A8A8;--line:#263333;--surface:#161E1E;--primary:#2FA4A4;--on-primary:#0B1212;--secondary:#F59E0B;--on-secondary:#12100E}
+:root{color-scheme:dark;--paper:#000000;--ink:#F2F6F6;--muted:#96A8A8;--line:#263333;--surface:#161E1E;--primary:#2FA4A4;--on-primary:#0B1212;--secondary:#F59E0B;--on-secondary:#12100E}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 DM,system-ui,sans-serif}
 main{max-width:576px;margin:0 auto;padding:0 18px 48px}

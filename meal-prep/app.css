@@ -1,5 +1,5 @@
 :root { --ink:#141A1A; --paper:#FFFFFF; --surface:#F6F8F8; --muted:#546161; --line:#E2E8E8; --track:#F6F8F8; --primary:#0E6B6B; --on-primary:#FFFFFF; --secondary:#B45309; --on-secondary:#FFFFFF; --primary-soft:#0E6B6B1F; --secondary-soft:#B4530926; color-scheme:light }
-  .dark { --ink:#F2F6F6; --paper:#0D1212; --surface:#161E1E; --muted:#96A8A8; --line:#263333; --track:#161E1E; --primary:#2FA4A4; --on-primary:#0B1212; --secondary:#F59E0B; --on-secondary:#12100E; --primary-soft:#2FA4A42E; --secondary-soft:#F59E0B33; color-scheme:dark }
+  .dark { --ink:#F2F6F6; --paper:#000000; --surface:#161E1E; --muted:#96A8A8; --line:#263333; --track:#161E1E; --primary:#2FA4A4; --on-primary:#0B1212; --secondary:#F59E0B; --on-secondary:#12100E; --primary-soft:#2FA4A42E; --secondary-soft:#F59E0B33; color-scheme:dark }
   body {font-family:'DM Sans',system-ui,sans-serif}
   .prep-btn {background:var(--primary);color:var(--on-primary);min-height:48px;padding:0 18px;font-size:15px;font-weight:650;border-radius:28px;white-space:nowrap}
   body{--nav-height:calc(68px + max(8px,env(safe-area-inset-bottom)))}
@@ -146,8 +146,8 @@
   @media(max-width:365px){.tab{padding-inline:12px}.tab h1{font-size:21px}.tab header{gap:3px}#period{font-size:12px}.grocery button>span{font-size:15px}.shopping-summary{font-size:12px}#shop-prep{font-size:13px;padding:0 10px}#prep-row span{font-size:12px}}
   @media(prefers-reduced-motion:no-preference){#prep.guide #editor,.tab:not([hidden]){animation:appear .16s ease-out} @keyframes appear{from{opacity:.65;transform:translateY(3px)}}}
 
-#prep.reel{--gutter:clamp(16px,5vw,24px);background:#0D1212;color:#F2F6F6;isolation:isolate}
-#prep.reel::backdrop{background:#0D1212}
+#prep.reel{--gutter:clamp(16px,5vw,24px);background:#000000;color:#F2F6F6;isolation:isolate}
+#prep.reel::backdrop{background:#000000}
 #prep.reel header{padding:max(15px,env(safe-area-inset-top)) var(--gutter) 0}
 #prep.reel h2{font-size:15px;font-weight:600;letter-spacing:0;outline:none}
 #prep.reel #dismiss{font-size:15px;display:flex;align-items:center;gap:8px;justify-content:center}
@@ -156,24 +156,24 @@
 #prep.reel #editor{flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:0 var(--gutter);animation:none;touch-action:pan-x pinch-zoom}
 #prep.reel .step-photo,#prep.reel #editor::before{position:absolute;inset:0;z-index:-2;width:100%;height:100%;border-radius:0;pointer-events:none}
 #prep.reel .step-photo{height:88%;object-position:center 42%;mask-image:linear-gradient(black 66%,transparent)}
-#prep.reel #editor::before{content:'';z-index:-1;background:linear-gradient(#0B1212c9,transparent 25%,transparent 42%,#0B1212be 68%,#0B1212 92%)}
+#prep.reel #editor::before{content:'';z-index:-1;background:linear-gradient(#000000c9,transparent 25%,transparent 42%,#000000be 68%,#000000 92%)}
 #prep.reel progress{position:absolute;top:max(9px,calc(env(safe-area-inset-top) - 5px));left:var(--gutter);width:calc(100% - var(--gutter)*2);height:3px;appearance:none;border:0;border-radius:4px;overflow:hidden;background:#F2F6F640;accent-color:#F59E0B}
 #prep.reel progress::-webkit-progress-bar{background:transparent}
 #prep.reel progress::-webkit-progress-value{background:#F59E0B}
 #prep.reel progress::-moz-progress-bar{background:#F59E0B}
 .step-tools{display:flex;align-items:flex-start;gap:8px;margin-bottom:20px}
-.step-tools button,#timer{display:flex;align-items:center;justify-content:center;gap:8px;background:#0D1212c4;border:1px solid #263333;border-radius:24px;padding:0 15px;font-size:14px;font-weight:600;color:#F2F6F6}
+.step-tools button,#timer{display:flex;align-items:center;justify-content:center;gap:8px;background:#000000c4;border:1px solid #263333;border-radius:24px;padding:0 15px;font-size:14px;font-weight:600;color:#F2F6F6}
 #timers{display:flex;gap:6px;max-width:100%;overflow-x:auto;scrollbar-width:thin;touch-action:pan-x pinch-zoom}
 #timers button{flex:none;max-width:100%;font-variant-numeric:tabular-nums;padding-inline:10px;font-size:13px;line-height:1.2;border-color:#F59E0B99}
 #prep.reel #ingredients{flex:none}
 .action-area{flex:1;display:flex;justify-content:flex-end;align-items:flex-end;padding-bottom:clamp(10px,5dvh,52px);gap:10px}
 .step-actions{display:grid;gap:clamp(8px,2dvh,20px);margin-right:-9px;position:relative}
-.step-actions::before{content:'';position:absolute;inset:-30px calc(9px - var(--gutter)) -12px -40px;background:radial-gradient(ellipse at 70% 50%,#0B12127a 18%,transparent 73%);pointer-events:none}
+.step-actions::before{content:'';position:absolute;inset:-30px calc(9px - var(--gutter)) -12px -40px;background:radial-gradient(ellipse at 70% 50%,#0000007a 18%,transparent 73%);pointer-events:none}
 #prep .step-actions button{position:relative;display:grid;justify-items:center;align-content:center;gap:4px;width:66px;min-height:58px;font-size:12px;line-height:1.2;font-weight:650;text-shadow:0 1px 4px #000,0 1px 8px #000}
 .step-actions svg{width:30px;height:30px;filter:drop-shadow(0 2px 3px #000a)}
 #helpful[aria-pressed=true] svg{color:#ff526b;fill:currentColor}
-.step-actions .saved::after{content:'';position:absolute;top:3px;right:12px;width:10px;height:10px;background:#F59E0B;border:2px solid #0D1212;border-radius:50%}
-#step-status{align-self:center;margin:auto;background:#0D1212e6;color:#F2F6F6;border-radius:16px;font-size:14px;padding:9px 14px;pointer-events:none}
+.step-actions .saved::after{content:'';position:absolute;top:3px;right:12px;width:10px;height:10px;background:#F59E0B;border:2px solid #000000;border-radius:50%}
+#step-status{align-self:center;margin:auto;background:#000000e6;color:#F2F6F6;border-radius:16px;font-size:14px;padding:9px 14px;pointer-events:none}
 #step-status:empty{display:none}
 #detail{scroll-padding-block:72px 100px}
 .feedback-tabs,.feedback-tags,.recipe-actions{display:flex;gap:8px;font-size:15px;font-weight:550}
@@ -233,7 +233,7 @@
   #prep.reel #editor .lead{font-size:15px;line-height:1.34}
   #prep.reel footer{padding-block:10px max(12px,env(safe-area-inset-bottom))}
   #prep.reel #timer{margin-top:8px}
-  #prep.reel #editor::before{background:linear-gradient(#0B1212cc,transparent 30%,#0B121236 38%,#0B1212d9 61%,#0B1212 94%)}
+  #prep.reel #editor::before{background:linear-gradient(#000000cc,transparent 30%,#00000036 38%,#000000d9 61%,#000000 94%)}
 }
 @media(prefers-reduced-motion:no-preference){
   #prep.reel .step-photo,#prep.reel .caption{animation:slide-step .28s cubic-bezier(.16,1,.3,1)}
@@ -244,7 +244,7 @@
   #prep .step-actions button{min-height:44px}
   .step-actions{gap:2px}
   #prep.reel #editor{touch-action:auto}
-  #prep.reel #editor::before{background:#0D121299}
+  #prep.reel #editor::before{background:#00000099}
 }
 
 .extra-name{flex:1;font-size:17px;padding:10px 0}

@@ -1,7 +1,7 @@
 /* Color palette tokens */
 :root {
   --color-bg: #FFFFFF;
-  --color-bg-dark: #0D1212;
+  --color-bg-dark: #000000;
   --color-surface: #F6F8F8;
   --color-surface-dark: #161E1E;
   --color-border: #E2E8E8;
